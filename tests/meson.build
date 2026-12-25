@@ -14,6 +14,7 @@
 test_sources += files(
   'harness.vala',
   'test_asset_fit.vala',
+  'test_branding_locator.vala',
   'test_desktop.vala',
   'test_kde_bindings.vala',
   'test_key_spec.vala',

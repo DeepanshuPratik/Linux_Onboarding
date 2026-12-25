@@ -1,0 +1,9 @@
+namespace linux_onboarding {
+    // Baked in only when -DBranding_dir was passed at configure time — a
+    // convenience for building and running straight against one
+    // example/branding/<name>/ while developing, with no env var and no
+    // /etc/linux-onboarding/branding needed. Empty when the option was
+    // omitted, which is the normal case for a packaged build: see
+    // BrandingLocator for the full resolution order.
+    public const string BUILD_BRANDING_DIR = "@BUILD_BRANDING_DIR@";
+}

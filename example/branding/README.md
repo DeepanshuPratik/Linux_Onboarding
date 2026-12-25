@@ -1,9 +1,11 @@
-# Drop-in brandings
+# Example brandings
 
-This directory holds **five** ready-to-fork brandings, one per desktop the app
-ships default workflows for. Each is a complete drop-in: copy the directory,
-edit `branding.conf` and `theme.css`, swap the logo and slides, point the build
-at it.
+This directory holds **five** ready-to-fork example brandings. Branding is a
+separate package from `linux-onboarding` itself (see `docs/DISTRO-GUIDE.md`),
+and these are reference material only — not wired into this repository's
+build. Copy one to start your own: edit `branding.conf` and `theme.css`, swap
+the logo and slides, then either package the result or point
+`LINUX_ONBOARDING_BRANDING_DIR` at it for local testing.
 
 | Branding | Style | Story it tells | Slides |
 |---|---|---|---|
@@ -29,22 +31,22 @@ The shipped `regolith/` is the reference — what the project itself is built
 on. The others are *examples a maintainer can fork from* or *presets a maintainer
 can ship* as part of a multi-branding binary.
 
-## Trying one without changing your build
+## Trying one without packaging anything
 
-`meson setup build --reconfigure -DBranding_dir=data/branding/gnome` (or any
-of the four below). Re-running it with the previous path puts you back. The
-GResource manifest is regenerated at configure time, so a `meson compile -C
-build` after the reconfigure is what actually embeds the new assets.
+```bash
+LINUX_ONBOARDING_BRANDING_DIR="$(pwd)/example/branding/gnome" ./build/linux-onboarding
+```
 
-The five directories are siblings, not a hierarchy. A packaged build only
-embeds one — the one `-DBranding_dir` pointed at. There is no default: a fresh
-`meson setup build` with no `-DBranding_dir` fails at configure time and lists
-these five, rather than quietly shipping Regolith's branding on a distro that
-never chose it.
+No rebuild, no reconfigure — branding is read from disk at runtime (see
+`docs/DISTRO-GUIDE.md`), so switching which of these five you're looking at is
+just switching the env var. `-DBranding_dir` at configure time works the same
+way, just baked in as this build's own default instead of set per-launch.
+
+The five directories are siblings, not a hierarchy, and a real install only
+ever has one active — named by `/etc/linux-onboarding/branding`.
 
 Want a sixth? Copy any of these five, edit its `branding.conf`, `logo.png`,
-`theme.css` and `slides/`, and point `-DBranding_dir` at the copy — see
-`docs/DISTRO-GUIDE.md`.
+`theme.css` and `slides/` — see `docs/DISTRO-GUIDE.md` for packaging it.
 
 ## What each one teaches
 
@@ -97,9 +99,10 @@ anything else.
 
 ## The brand mark
 
-Every branding ships a 512×512 `logo.png` for the launcher icon and a `<svg>`
-mark inline in `welcome.html` so the page can recolour the logo from CSS
-tokens (`--brand-orange` on GNOME, `--brand-paper`/`--brand-ink` on Regolith,
-no SVG mark on sway — its brand *is* the config file). The launcher PNG and
-the inline SVG are deliberately kept consistent: same shape, same colour
-hierarchy.
+Every branding ships a 512×512 `logo.png` for the launcher icon. Most also
+mark up an inline `<svg>` in `welcome.html` so the page can recolour the logo
+from CSS tokens (`--brand-paper`/`--brand-ink` on Regolith, no SVG mark on
+sway — its brand *is* the config file); `gnome/` instead renders `logo.png`
+directly via `<img>`, since its mark is the real Ubuntu logo rather than an
+original illustration. Where both exist, the launcher PNG and the inline SVG
+are deliberately kept consistent: same shape, same colour hierarchy.

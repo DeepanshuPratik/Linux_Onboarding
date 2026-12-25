@@ -1,4 +1,4 @@
 option('Branding_dir',
        type: 'string',
        value: '',
-       description: 'Directory holding this distro\'s branding.conf, theme.css, logo and slides/. Compiled into the binary. Required: no default, so a build never silently ships another distro\'s identity. See data/branding/ for ready-to-fork options.')
+       description: 'Optional. Bakes in a default branding directory for local testing (e.g. example/branding/gnome), read the same way -Dprefix installs are: at runtime, from disk. A packaged build normally leaves this empty and gets its branding from a separate branding package instead — see docs/DISTRO-GUIDE.md.')

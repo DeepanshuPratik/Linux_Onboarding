@@ -18,126 +18,70 @@ using Gee;
 namespace linux_onboarding {
 
     /**
-     * Finds the workflows that apply to the running desktop.
+     * Finds the workflows that belong to the active branding.
      *
      * Four layers are consulted, lowest priority first, and the results are
      * unioned so a user-installed workflow appears next to the built-in ones:
      *
-     *     resource:///org/linux/Onboarding/branding/workflows/   from the branding bundle
-     *     $XDG_DATA_DIRS/linux-onboarding/workflows/    distro packages
-     *     $XDG_CONFIG_DIRS/linux-onboarding/workflows/  sysadmin (/etc/xdg)
-     *     $XDG_CONFIG_HOME/linux-onboarding/workflows/  the user, and marketplace installs
+     *     BrandingLocator root/workflows/                 the branding's own
+     *     $XDG_DATA_DIRS/linux-onboarding/<name>/          distro packages
+     *     $XDG_CONFIG_DIRS/linux-onboarding/<name>/        sysadmin (/etc/xdg)
+     *     $XDG_CONFIG_HOME/linux-onboarding/<name>/        the user, and marketplace installs
      *
-     * Only the bundled layer is flat — `workflows/01-launching.json` straight
-     * under the branding directory. -DBranding_dir already commits a build to
-     * one distro's identity, so the resource it compiles in never needs a
-     * desktop id to disambiguate: a GNOME build's bundle is GNOME's, full stop.
+     * All four are keyed by the active branding's name, not by desktop
+     * environment. Branding used to be compiled in one-per-build, which is why
+     * only the bundled layer used to skip a desktop id; now that it is a
+     * separate package too, every layer names the same one thing: whichever
+     * branding BrandingLocator resolves, if any. There is no fallthrough list
+     * to walk — a name is either the one active branding or it is not — which
+     * is what let the old desktop-candidate walk disappear entirely.
      *
-     * The other three are keyed by desktop environment instead, since a shortcut
-     * that teaches something on sway means nothing on KDE, and unlike the
-     * bundle they are not tied to any one build — the same $XDG_DATA_DIRS can
-     * hold packages for several desktops, and a user's own $XDG_CONFIG_HOME
-     * follows them from one desktop to another:
-     *
-     *     workflows/regolith/*.json
-     *     workflows/gnome/*.json
-     *     workflows/default/*.json
-     *
-     * Within one of those three, only the best-matching desktop directory is
-     * read — walking Desktop.candidates in order and taking the first that
-     * exists — so a layer shipping both regolith/ and default/ gets the
-     * specific one, not both.
+     * No active branding (BrandingLocator finds none configured) means every
+     * layer finds nothing, the same graceful empty catalogue a distro shipping
+     * no workflows at all already produces.
      */
     public class WorkflowLocator : GLib.Object {
 
         private const string WORKFLOWS = "workflows";
 
-        private Desktop desktop = Desktop.get_default ();
+        private BrandingLocator branding = BrandingLocator.get_default ();
 
         public Gee.ArrayList<Workflow> load () {
             var all = new Gee.ArrayList<Workflow> ();
+            var name = branding.name;
 
-            load_bundled (all);
-            foreach (var dir in Environment.get_system_data_dirs ())
-                load_from_root (all, Path.build_filename (dir, DATA_SUBDIR, WORKFLOWS));
-            foreach (var dir in Environment.get_system_config_dirs ())
-                load_from_root (all, Path.build_filename (dir, DATA_SUBDIR, WORKFLOWS));
-            load_from_root (all, Path.build_filename (
-                Environment.get_user_config_dir (), DATA_SUBDIR, WORKFLOWS));
+            if (branding.root_dir != null)
+                load_dir_if_exists (all, Path.build_filename (branding.root_dir, WORKFLOWS));
 
-            message ("loaded %d workflow(s) for desktop '%s'", all.size, desktop.primary);
+            if (name != null) {
+                foreach (var dir in Environment.get_system_data_dirs ())
+                    load_dir_if_exists (all, Path.build_filename (dir, DATA_SUBDIR, name));
+                foreach (var dir in Environment.get_system_config_dirs ())
+                    load_dir_if_exists (all, Path.build_filename (dir, DATA_SUBDIR, name));
+                load_dir_if_exists (all, Path.build_filename (
+                    Environment.get_user_config_dir (), DATA_SUBDIR, name));
+            }
+
+            message ("loaded %d workflow(s) for branding '%s'", all.size, name ?? "none");
             return all;
         }
 
-        /**
-         * Directory a marketplace install should be copied into; shown in the
-         * UI. Keyed by this session's own most specific desktop id — not a
-         * bundled-resource fallthrough, since the marketplace layer is a real
-         * filesystem tree that outlives any one build and is free to hold
-         * more than one desktop's workflows.
-         */
+        /** Directory a marketplace install should be copied into; shown in the UI. */
         public string user_install_dir () {
             return Path.build_filename (Environment.get_user_config_dir (),
-                                        DATA_SUBDIR, WORKFLOWS, desktop.primary);
+                                        DATA_SUBDIR, branding.name ?? Desktop.FALLBACK_ID);
         }
 
-        // Flat: the branding bundle is already this build's one desktop, so
-        // there is no id left to disambiguate. See the class comment.
-        private void load_bundled (Gee.ArrayList<Workflow> into) {
-            var dir = "%s/%s/".printf (Branding.RESOURCE_ROOT, WORKFLOWS);
-
-            string[] children;
-            try {
-                children = GLib.resources_enumerate_children (dir, ResourceLookupFlags.NONE);
-            } catch (Error e) {
-                return;   // this branding bundles no workflows
-            }
-
-            foreach (var child in children) {
-                if (!child.has_suffix (".json")) continue;
-                try {
-                    var bytes = GLib.resources_lookup_data (dir + child, ResourceLookupFlags.NONE);
-                    var parsed = WorkflowParser.from_data (
-                        (string) bytes.get_data (), null, "bundled:" + child);
-                    // Images sit beside the JSON, same as for filesystem workflows.
-                    foreach (var w in parsed) w.resource_base = dir.substring (0, dir.length - 1);
-                    into.add_all (parsed);
-                } catch (Error e) {
-                    warning ("Cannot read bundled workflow '%s': %s", child, e.message);
-                }
-            }
-        }
-
-        private void load_from_root (Gee.ArrayList<Workflow> into, string root) {
-            if (!FileUtils.test (root, FileTest.IS_DIR)) return;
-
-            var dir = first_existing_candidate (root, desktop.candidates);
-            if (dir != null) load_dir (into, dir);
+        private void load_dir_if_exists (Gee.ArrayList<Workflow> into, string dir) {
+            if (FileUtils.test (dir, FileTest.IS_DIR)) load_dir (into, dir);
         }
 
         /**
-         * The most specific candidate that actually has a directory under
-         * root — "ubuntu" with no bundled workflows falls through to "gnome",
-         * which is the whole reason the walk is a list and not just
-         * `desktop.primary`. A free function so a test can drive it with a
-         * fixture directory and an arbitrary candidate list, rather than
-         * needing a real desktop and a real XDG layout to prove the fallthrough
-         * happens at all.
-         */
-        internal static string? first_existing_candidate (string root, string[] candidates) {
-            foreach (var id in candidates) {
-                var dir = Path.build_filename (root, id);
-                if (FileUtils.test (dir, FileTest.IS_DIR)) return dir;
-            }
-            return null;
-        }
-
-        /**
-         * Everything in one desktop's directory, in both layouts.
+         * Everything in one directory, in both layouts.
          *
-         * Flat — `gnome/01-navigation.json` — is what every existing install and
-         * the bundled branding use. One folder per workflow —
-         * `gnome/navigation/navigation.json` — is what the marketplace ships, so
+         * Flat — `01-navigation.json` — is what every existing install and the
+         * branding's own bundle use. One folder per workflow —
+         * `navigation/navigation.json` — is what the marketplace ships, so
          * that a workflow's images live beside it and two authors can both
          * ship `assets/keys.png` without colliding.
          *

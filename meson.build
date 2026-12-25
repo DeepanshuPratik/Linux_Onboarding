@@ -44,69 +44,45 @@ project_resources = gnome.compile_resources(
   source_dir: 'data'
 )
 
-# A distro's branding is compiled in, selected by -DBranding_dir. There is
-# deliberately no default: a build that silently fell back to Regolith's
-# branding would ship another distro's identity to a user who never asked for
-# it, which is a bug, not a fallback worth having.
-#
-# Computed unconditionally (one cheap python3 subprocess) rather than only
-# when something has already gone wrong, because a typo in -DBranding_dir is
-# exactly the moment this list needs to show up — and by the time
-# gen-branding-gresource.py would catch a bad path, it is running inside a
-# configure_file() whose stderr meson does not surface, just "failed with
-# status 1" and a pointer to the log file.
-available_brandings = run_command(
-  'python3', '-c',
-  'import os,sys; root=sys.argv[1]; print(", ".join(sorted(d for d in os.listdir(root) if os.path.isfile(os.path.join(root,d,"branding.conf")))))',
-  meson.project_source_root() / 'data/branding',
-  check: true,
-).stdout().strip()
+# Branding is a separate package now (see docs/DISTRO-GUIDE.md): a distro's
+# branding package installs to BrandingLocator's fixed filesystem path and
+# depends on this one, rather than this build compiling one in. -DBranding_dir
+# is therefore optional — empty is the normal, packaged case — and only bakes
+# in a *default* BrandingLocator falls back to, for running straight against
+# one example/branding/<name>/ while developing.
+build_branding_dir = get_option('Branding_dir')
+if build_branding_dir != ''
+  if not build_branding_dir.startswith('/')
+    build_branding_dir = meson.project_source_root() / build_branding_dir
+  endif
 
-branding_dir = get_option('Branding_dir')
-if branding_dir == ''
-  error(
-    '-DBranding_dir is required.\n' +
-    '\n' +
-    'Pick one of the bundled directories:\n' +
-    '    meson setup build -DBranding_dir=data/branding/<name>\n' +
-    '\n' +
-    'Available under data/branding/: ' + available_brandings + '\n' +
-    '\n' +
-    'Want a new distro\'s branding? Copy one of those directories, edit its ' +
-    'branding.conf, logo.png, theme.css and slides/ to describe your distro, ' +
-    'and point -DBranding_dir at the copy. See data/branding/README.md.'
-  )
-endif
-if not branding_dir.startswith('/')
-  branding_dir = meson.project_source_root() / branding_dir
+  if not fs.is_dir(build_branding_dir) or not fs.exists(build_branding_dir / 'branding.conf')
+    available_brandings = run_command(
+      'python3', '-c',
+      'import os,sys; root=sys.argv[1]; print(", ".join(sorted(d for d in os.listdir(root) if os.path.isfile(os.path.join(root,d,"branding.conf")))))',
+      meson.project_source_root() / 'example/branding',
+      check: true,
+    ).stdout().strip()
+    error(
+      '-DBranding_dir=' + get_option('Branding_dir') + ' is not a branding directory ' +
+      '(no such directory, or it has no branding.conf).\n' +
+      '\n' +
+      'Available under example/branding/: ' + available_brandings + '\n' +
+      '\n' +
+      'Check for a typo, or point -DBranding_dir at your own branding directory ' +
+      '— see example/branding/README.md.'
+    )
+  endif
+  message('Branding_dir (compile-time default): ' + build_branding_dir)
 endif
 
-if not fs.is_dir(branding_dir) or not fs.exists(branding_dir / 'branding.conf')
-  error(
-    '-DBranding_dir=' + get_option('Branding_dir') + ' is not a branding directory ' +
-    '(no such directory, or it has no branding.conf).\n' +
-    '\n' +
-    'Available under data/branding/: ' + available_brandings + '\n' +
-    '\n' +
-    'Check for a typo, or point -DBranding_dir at your own branding directory ' +
-    '— see data/branding/README.md.'
-  )
-endif
-message('branding_dir: ' + branding_dir)
-
-branding_xml = configure_file(
-  output: 'branding.gresource.xml',
-  command: [find_program('python3'), meson.project_source_root() / 'data/gen-branding-gresource.py', branding_dir],
-  capture: true,
+branding_build_default_vala = configure_file(
+  input: 'src/branding/branding_build_default.vala.in',
+  output: 'branding_build_default.vala',
+  configuration: {'BUILD_BRANDING_DIR': build_branding_dir},
 )
+project_sources += branding_build_default_vala
 
-branding_resources = gnome.compile_resources(
-  'branding-resources',
-  branding_xml,
-  source_dir: branding_dir,
-)
-
-# After branding_dir, because the launcher icon comes out of it.
 subdir('data')
 
 add_project_arguments(['--pkg', 'GtkLayerShell-0.1'], language: 'vala')
@@ -134,22 +110,11 @@ app_deps += layer_shell_dep
 app_deps += dependency('gee-0.8')
 app_deps += dependency('json-glib-1.0')
 
-# The marketplace repository the install script defaults to, read from the
-# branding being compiled in, so a distro that ships its own marketplace does
-# not have to patch the script.
-marketplace_repo = run_command(
-  'python3', '-c',
-  'import configparser,sys; c=configparser.ConfigParser(); c.read(sys.argv[1]); ' +
-  'print(c.get("Marketplace","Repo",fallback=""))',
-  branding_dir / 'branding.conf',
-  check: true,
-).stdout().strip()
-
-configure_file(
-  input: 'data/linux-onboarding-install.in',
-  output: 'linux-onboarding-install',
-  configuration: configuration_data({'MARKETPLACE_REPO': marketplace_repo}),
-  install: true,
+# No @MARKETPLACE_REPO@ substitution here any more: the script reads the
+# active branding's own branding.conf for that at runtime instead, so a plain
+# install is enough.
+install_data(
+  'data/linux-onboarding-install',
   install_dir: get_option('bindir'),
   install_mode: 'rwxr-xr-x',
 )
@@ -158,7 +123,6 @@ executable(
   'linux-onboarding',
   project_sources,
   project_resources,
-  branding_resources,
   dependencies: app_deps,
   install: true
 )
@@ -205,13 +169,19 @@ test_sources += files(
   'src/workflows/workflow_locator.vala',
   'src/workflows/workflow_parser.vala',
   'src/branding/branding.vala',
+  # BrandingLocator.resolve: which of env var / pointer file / compile-time
+  # default (if any) wins. branding.vala and workflow_locator.vala both read
+  # through it now.
+  'src/branding/branding_locator.vala',
   # Palette's colour parsing and generated stylesheets. branding.vala comes with
   # it because Palette reads the distro's overrides from it; nothing in the suite
-  # constructs a Branding, so no compiled-in resource is needed.
+  # constructs a Branding with an active directory, so no real branding on disk
+  # is needed.
   'src/branding/palette.vala',
   # KeySynthesizer.command_for asks Desktop which session it is in.
   'src/session/desktop.vala'
 )
+test_sources += branding_build_default_vala
 
 # gdk-3.0 for the modifier masks in key_tables.vala; gtk+-3.0 because the
 # project-wide `--pkg GtkLayerShell-0.1` pulls in a vapi declared against Gtk.

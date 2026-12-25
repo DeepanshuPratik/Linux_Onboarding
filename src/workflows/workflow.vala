@@ -26,14 +26,13 @@ namespace linux_onboarding {
         public Json.Array steps   { get; set; }
 
         /**
-         * Directory the workflow file was read from. Its images resolve against
-         * this, so a workflow always carries its own artwork. null means the
-         * workflow was compiled in, and resource_base applies instead.
+         * Directory the workflow file was read from. Its images resolve
+         * against this, so a workflow always carries its own artwork. null
+         * only for a Workflow nothing has finished constructing yet — every
+         * workflow WorkflowLocator hands out has one, since every one of them
+         * comes from a real directory on disk.
          */
         public string? base_dir { get; set; default = null; }
-
-        /** GResource directory used when base_dir is null. */
-        public string resource_base { get; set; default = APP_PATH; }
 
         /** Where this came from, for log messages. */
         public string source { get; set; default = "<unknown>"; }
@@ -42,11 +41,9 @@ namespace linux_onboarding {
             steps = new Json.Array ();
         }
 
-        public bool is_bundled { get { return base_dir == null; } }
-
         /** Loads one of this workflow's images, from wherever the workflow lives. */
         public Gtk.Image load_image (string relative, int width = -1, int height = -1) {
-            return AssetLoader.image (base_dir, resource_base, relative, width, height);
+            return AssetLoader.image (base_dir, relative, width, height);
         }
 
         /**
@@ -54,7 +51,7 @@ namespace linux_onboarding {
          * box so every step is the same shape, and animated if the asset is.
          */
         public Gtk.Widget load_demo (string relative, int box_w, int box_h) {
-            return AssetLoader.fitted (base_dir, resource_base, relative, box_w, box_h);
+            return AssetLoader.fitted (base_dir, relative, box_w, box_h);
         }
 
         /**
@@ -65,30 +62,22 @@ namespace linux_onboarding {
          * broken enough to report, which is the worst kind of wrong.
          */
         public Gtk.Widget load_thumbnail (string relative, int box_w, int box_h) {
-            return AssetLoader.fitted (base_dir, resource_base, relative, box_w, box_h, false);
+            return AssetLoader.fitted (base_dir, relative, box_w, box_h, false);
         }
     }
 
-    /**
-     * Loads workflow images from wherever the workflow itself came from: the
-     * GResource bundle for built-in ones, the filesystem for anything a distro
-     * package or the user dropped in.
-     */
+    /** Loads workflow images from the directory the workflow itself came from. */
     public class AssetLoader : GLib.Object {
 
-        public static Gdk.Pixbuf? pixbuf (string? base_dir, string resource_base,
-                                          string relative,
+        public static Gdk.Pixbuf? pixbuf (string? base_dir, string relative,
                                           int width = -1, int height = -1) {
-            if (relative.length == 0) return null;
+            if (relative.length == 0 || base_dir == null) return null;
 
             Gdk.Pixbuf? pb = null;
             try {
-                pb = (base_dir == null)
-                    ? new Gdk.Pixbuf.from_resource (resource_base + "/" + relative)
-                    : new Gdk.Pixbuf.from_file (Path.build_filename (base_dir, relative));
+                pb = new Gdk.Pixbuf.from_file (Path.build_filename (base_dir, relative));
             } catch (Error e) {
-                warning ("Cannot load image '%s' (%s): %s",
-                         relative, base_dir ?? resource_base, e.message);
+                warning ("Cannot load image '%s' (%s): %s", relative, base_dir, e.message);
                 return null;
             }
 
@@ -98,10 +87,9 @@ namespace linux_onboarding {
         }
 
         /** Never null, so a missing image degrades to a blank slot rather than a crash. */
-        public static Gtk.Image image (string? base_dir, string resource_base,
-                                       string relative,
+        public static Gtk.Image image (string? base_dir, string relative,
                                        int width = -1, int height = -1) {
-            var pb = pixbuf (base_dir, resource_base, relative, width, height);
+            var pb = pixbuf (base_dir, relative, width, height);
             return (pb == null) ? new Gtk.Image () : new Gtk.Image.from_pixbuf (pb);
         }
 
@@ -121,24 +109,15 @@ namespace linux_onboarding {
          * The box is the caller's and is never exceeded; an asset smaller than
          * the box is left alone rather than upscaled into blur.
          */
-        public static Gtk.Widget fitted (string? base_dir, string resource_base,
-                                         string relative, int box_w, int box_h,
-                                         bool animate = true) {
-            if (relative.length == 0) return new Gtk.Image ();
+        public static Gtk.Widget fitted (string? base_dir, string relative,
+                                         int box_w, int box_h, bool animate = true) {
+            if (relative.length == 0 || base_dir == null) return new Gtk.Image ();
 
             Gdk.PixbufAnimation? anim = null;
             try {
-                if (base_dir == null) {
-                    var stream = GLib.resources_open_stream (
-                        resource_base + "/" + relative, ResourceLookupFlags.NONE);
-                    anim = new Gdk.PixbufAnimation.from_stream (stream, null);
-                } else {
-                    anim = new Gdk.PixbufAnimation.from_file (
-                        Path.build_filename (base_dir, relative));
-                }
+                anim = new Gdk.PixbufAnimation.from_file (Path.build_filename (base_dir, relative));
             } catch (Error e) {
-                warning ("Cannot load image '%s' (%s): %s",
-                         relative, base_dir ?? resource_base, e.message);
+                warning ("Cannot load image '%s' (%s): %s", relative, base_dir, e.message);
                 return new Gtk.Image ();
             }
 
