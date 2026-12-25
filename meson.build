@@ -208,3 +208,10 @@ unit_tests = executable(
 # TAP so meson names each failing case instead of reporting one pass/fail for
 # the lot, which is what makes the suite worth adding cases to.
 test('unit', unit_tests, args: ['--tap'], protocol: 'tap')
+
+# The install script, against stubs for curl and the app. jq is a runtime need
+# of the script, not of the build, so without it the test is left out.
+if find_program('jq', required: false).found()
+  test('install-script', find_program('tests/test_install.sh'),
+       args: files('data/linux-onboarding-install'))
+endif

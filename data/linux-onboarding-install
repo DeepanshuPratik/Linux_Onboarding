@@ -3,7 +3,7 @@
 # Install a workflow from the marketplace into this user's config.
 #
 #     linux-onboarding-install gnome navigation     one workflow
-#     linux-onboarding-install gnome --all          everything for that branding
+#     linux-onboarding-install gnome --all          everything for that desktop
 #     linux-onboarding-install gnome --list         what is available
 #
 # This ships **with the application**, from its own repository, rather than being
@@ -20,12 +20,11 @@
 
 set -euo pipefail
 
-# Must match Constants.BRANDING_ROOT_BASE in src/Constants.vala. There is no
-# build any more this could be substituted from — the marketplace repository
-# now comes from the *target* branding's own branding.conf, read here at
-# runtime, so a distro shipping its own marketplace does not have to patch
-# this file either.
+# Must match BRANDING_ROOT_BASE and BRANDING_POINTER_FILE in src/Constants.vala.
+# The marketplace repository is read from the active branding's branding.conf,
+# so a distro shipping its own marketplace does not have to patch this file.
 BRANDING_ROOT_BASE="/usr/share/linux-onboarding/branding"
+BRANDING_POINTER_FILE="/etc/linux-onboarding/branding"
 
 DEFAULT_BRANCH="main"
 SAFE_NAME_RE='^[a-z0-9][a-z0-9._-]*$'
@@ -70,12 +69,23 @@ load_index() {
   fetch "https://raw.githubusercontent.com/$1/$2/index.json"
 }
 
-# Default --repo: reads the *target* branding's own branding.conf. More
-# correct than a value baked in at build time ever was, since this always
-# matches the branding actually being installed for, not whatever a build
-# happened to be compiled with.
-default_repo_for() {
-  local conf="$BRANDING_ROOT_BASE/$1/branding.conf"
+# The active branding's directory, resolved in the order BrandingLocator uses.
+# Not the folder being installed: that is a desktop, and an Ubuntu branding
+# installing "gnome" workflows is the ordinary case.
+active_branding_dir() {
+  if [[ -n "${LINUX_ONBOARDING_BRANDING_DIR:-}" ]]; then
+    printf '%s' "$LINUX_ONBOARDING_BRANDING_DIR"
+    return
+  fi
+  local name=""
+  [[ -r "$BRANDING_POINTER_FILE" ]] && read -r name < "$BRANDING_POINTER_FILE" || true
+  [[ -n "$name" ]] || return 1
+  printf '%s' "$BRANDING_ROOT_BASE/$name"
+}
+
+# Default --repo: the [Marketplace] Repo of the branding.conf in directory $1.
+repo_from() {
+  local conf="$1/branding.conf"
   [[ -f "$conf" ]] || return 1
   awk -F'=' '
     /^\[Marketplace\]/ { insect = 1; next }
@@ -92,22 +102,22 @@ default_repo_for() {
 
 usage() {
   cat <<EOF
-usage: linux-onboarding-install <branding> [<workflow>] [options]
+usage: linux-onboarding-install <desktop> [<workflow>] [options]
 
-  <branding>          branding name, e.g. gnome, regolith, sway
+  <desktop>           marketplace folder, e.g. gnome, regolith, sway
   <workflow>          workflow id to install
 
 options:
-  --all               install every workflow for this branding
+  --all               install every workflow for this desktop
   --list              show what is available and install nothing
   --force             replace a workflow that is already installed
   --repo OWNER/NAME   marketplace repository (default: read from the
-                      branding's own branding.conf)
+                      active branding's branding.conf)
   --branch NAME       marketplace branch (default: $DEFAULT_BRANCH)
 EOF
 }
 
-branding=""
+desktop=""
 workflow=""
 all=false
 list=false
@@ -126,7 +136,7 @@ while [[ $# -gt 0 ]]; do
     --) shift; break ;;
     -*) die "unknown option: $1" ;;
     *)
-      if [[ -z "$branding" ]]; then branding=$1
+      if [[ -z "$desktop" ]]; then desktop=$1
       elif [[ -z "$workflow" ]]; then workflow=$1
       else die "unexpected argument: $1"
       fi
@@ -135,26 +145,27 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-[[ -n "$branding" ]] || { usage >&2; exit 1; }
-safe "branding name" "$branding"
+[[ -n "$desktop" ]] || { usage >&2; exit 1; }
+safe "desktop name" "$desktop"
 
 if [[ -z "$repo" ]]; then
-  repo=$(default_repo_for "$branding") ||
-    die "no branding.conf for '$branding' at $BRANDING_ROOT_BASE/$branding, and no --repo given"
-  [[ -n "$repo" ]] || die "branding '$branding' names no [Marketplace] Repo=, and no --repo given"
+  branding_dir=$(active_branding_dir) ||
+    die "no branding is active ($BRANDING_POINTER_FILE names none), and no --repo given"
+  repo=$(repo_from "$branding_dir") && [[ -n "$repo" ]] ||
+    die "$branding_dir/branding.conf names no [Marketplace] Repo=, and no --repo given"
 fi
 
 index_json=$(load_index "$repo" "$branch")
 
-entries_json=$(printf '%s' "$index_json" | jq -c --arg d "$branding" '.desktops[$d] // empty')
+entries_json=$(printf '%s' "$index_json" | jq -c --arg d "$desktop" '.desktops[$d] // empty')
 if [[ -z "$entries_json" ]]; then
   known=$(printf '%s' "$index_json" | jq -r '.desktops | keys | join(", ")')
-  die "no workflows for '$branding'. Available: ${known:-none}"
+  die "no workflows for '$desktop'. Available: ${known:-none}"
 fi
 
 if $list; then
   count=$(printf '%s' "$entries_json" | jq 'length')
-  echo "$count workflow(s) for $branding:"
+  echo "$count workflow(s) for $desktop:"
   echo
   printf '%s' "$entries_json" | jq -r '.[] | "  \(.id)\n      \(.name) — \(.steps) steps"'
   exit 0
@@ -167,13 +178,13 @@ elif [[ -n "$workflow" ]]; then
   chosen_json=$(printf '%s' "$entries_json" | jq -c --arg w "$workflow" '[.[] | select(.id == $w)]')
   [[ "$(printf '%s' "$chosen_json" | jq 'length')" -gt 0 ]] || {
     available=$(printf '%s' "$entries_json" | jq -r '[.[].id] | join(", ")')
-    die "'$workflow' is not in $branding. Available: $available"
+    die "'$workflow' is not in $desktop. Available: $available"
   }
 else
   die "name a workflow, or pass --all. Try --list to see what there is."
 fi
 
-target_root="${XDG_CONFIG_HOME:-$HOME/.config}/linux-onboarding/$branding"
+target_root="${XDG_CONFIG_HOME:-$HOME/.config}/linux-onboarding/$desktop"
 
 installed=()
 staging_dirs=()
@@ -218,7 +229,7 @@ install_one() {
         dest="$staging/$file"
         ;;
     esac
-    fetch_to "https://raw.githubusercontent.com/$repo/$branch/workflows/$branding/$id/$file" "$dest"
+    fetch_to "https://raw.githubusercontent.com/$repo/$branch/workflows/$desktop/$id/$file" "$dest"
     echo "  fetched $file"
   done < <(printf '%s' "$entries_json" | jq -r --arg w "$id" '.[] | select(.id == $w) | .files[]')
 
@@ -239,6 +250,10 @@ done < <(printf '%s' "$chosen_json" | jq -c '.[]')
 #
 # --check-workflows is the offline validator; running it here means a bad
 # workflow is caught now rather than in the middle of practising.
+#
+# Run as a session of the desktop just installed for. The app reads only the
+# folders that suit the session it is in, so from sway it would pass a broken
+# gnome workflow without having looked at it.
 verify() {
   if ! command -v linux-onboarding >/dev/null 2>&1; then
     echo "note: linux-onboarding is not on PATH, so the install was not verified."
@@ -246,7 +261,8 @@ verify() {
   fi
 
   local output
-  if output=$(linux-onboarding --check-workflows 2>&1); then
+  if output=$(env -u SWAYSOCK -u I3SOCK XDG_CURRENT_DESKTOP="$desktop" \
+               linux-onboarding --check-workflows 2>&1); then
     return 0
   fi
 
