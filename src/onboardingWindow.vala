@@ -184,6 +184,9 @@ namespace linux_onboarding {
                 return false;
             });
 
+            // Which needs keys to arrive in the first place.
+            X11Focus.attach (this);
+
             var is_wayland = PlatformRegistry.probe ().is_wayland ();
 
             if (is_wayland && LayerShellSupport.available ()) {
