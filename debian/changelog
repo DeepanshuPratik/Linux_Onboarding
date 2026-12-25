@@ -1,3 +1,14 @@
+linux-onboarding (1.13.1-1) noble; urgency=medium
+
+  * Detect practised shortcuts on GNOME Wayland, where no step could be
+    completed. GNOME asks for permission at the first PLAY.
+  * Complete every step on GNOME X11, not only the first.
+  * Keep the lock screen's password prompt usable after practising Super+L.
+  * Do not run ydotool when it has no way to send keys, which made it crash.
+  * Keep catalogue tiles the same size when a workflow has no image.
+
+ -- Deepanshu Pratik <deepanshu.pratik@gmail.com>  Sat, 26 Dec 2026 00:37:55 +0530
+
 linux-onboarding (1.13.0-1) noble; urgency=medium
 
   * Match extra workflows to the running desktop, so one set of GNOME
