@@ -58,6 +58,11 @@ namespace linux_onboarding {
         // every session (#29). Null between workflows.
         private Gdk.Seat? grab_seat = null;
 
+        // False from release_grab() until a grab succeeds again. On X11 the
+        // window manager holds the keyboard for a moment after acting on a
+        // replayed shortcut, so the grab straight after it is refused.
+        private bool grab_held = false;
+
         // Re-grab state on Wayland. focus-in tells us focus came back; the
         // key-arrival timeout is the ground-truth signal that the grab is
         // actually receiving events. Two minutes is generous — a step the user
@@ -118,6 +123,7 @@ namespace linux_onboarding {
                 return false;
             }
             grab_seat = grabbed;
+            grab_held = true;
             arm_regrab_timeout ();
             return true;
         }
@@ -129,9 +135,15 @@ namespace linux_onboarding {
             // Ours in every session now, so it is ours to drop.
             if (grab_seat != null) grab_seat.ungrab ();
             grab_seat = null;
+            grab_held = false;
         }
 
         public void arm (string key_id) {
+            // The user has pressed PLAY, which is well after the last replay:
+            // the time to make good a grab retake_grab() was refused.
+            if (grab_seat != null && !grab_held)
+                grab_held = grab_keyboard_only (owner.get_window ()) != null;
+
             var tokens = spec.format_spec (key_id).split (" ");
             if (tokens.length == 0) { listening = false; return; }
 
@@ -162,6 +174,7 @@ namespace linux_onboarding {
          */
         public void release_grab () {
             if (grab_seat != null) grab_seat.ungrab ();
+            grab_held = false;
         }
 
         /**
@@ -170,13 +183,16 @@ namespace linux_onboarding {
          * KEYBOARD only — see class comment. The X11 dispatcher also calls this,
          * and on X11 asking for POINTER alongside was already unnecessary, so
          * dropping it is harmless there and load-bearing on Wayland.
+         *
+         * One attempt, because the window manager may refuse it for longer than
+         * the UI can wait; arm() tries again before the next step needs it.
          */
         public void retake_grab () {
             var gdkwin = owner.get_window ();
             if (grab_seat == null || gdkwin == null) return;
-            grab_seat.grab (gdkwin,
+            grab_held = grab_seat.grab (gdkwin,
                 Gdk.SeatCapabilities.KEYBOARD,
-                true, null, null, null);
+                true, null, null, null) == Gdk.GrabStatus.SUCCESS;
         }
 
         private bool on_key_press (Gdk.EventKey key) {
