@@ -171,7 +171,10 @@ namespace linux_onboarding {
                 }
 
                 if (armed_spec == "") return true;
-                if (!event_matches (armed_spec, symbol, binding.get_array_member ("event_state_mask"))) {
+                string[] held = {};
+                foreach (var modifier in binding.get_array_member ("event_state_mask").get_elements ())
+                    held += modifier.get_string ();
+                if (!spec.matches_event (armed_spec, symbol, held)) {
                     debug_log ("saw '%s', waiting for '%s'", symbol, armed_spec);
                     return true;
                 }
@@ -185,27 +188,6 @@ namespace linux_onboarding {
 
             } catch (Error e) {
                 stderr.printf ("IPC event error: %s\n", e.message);
-            }
-            return true;
-        }
-
-        // True when a sway binding event matches a spec such as "Mod4+Return".
-        private bool event_matches (string expected, string symbol, Json.Array mask) {
-            var parts = expected.split ("+");
-            // The WM reports the canonical keysym name, which differs in case
-            // from what a config file may have been written with.
-            if (symbol.down () != parts[parts.length - 1].down ()) return false;
-
-            int expected_mods = parts.length - 1;
-            if (expected_mods != (int) mask.get_length ()) return false;
-
-            for (int i = 0; i < expected_mods; i++) {
-                var actual = mask.get_element (i).get_string ().down ();
-                bool found = false;
-                for (int j = 0; j < expected_mods; j++) {
-                    if (parts[j].down () == actual) { found = true; break; }
-                }
-                if (!found) return false;
             }
             return true;
         }

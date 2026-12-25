@@ -83,6 +83,30 @@ namespace linux_onboarding {
             return result;
         }
 
+        /**
+         * The candidates whose workflows are worth teaching under this window
+         * manager; `wm_id` is SessionProbe.window_manager(), empty when no
+         * platform recognised one.
+         *
+         * Distros announce GNOME alongside the tiling WM actually running —
+         * Regolith on i3 reports "Regolith:GNOME-Flashback:GNOME" — and GNOME's
+         * shortcuts do nothing there. So a recognised WM takes the place of the
+         * GNOME names: after anything more specific, before the fallback.
+         */
+        internal static string[] workflow_ids (string[] candidates, string wm_id) {
+            if (wm_id == "") return candidates;
+
+            string[] result = {};
+            foreach (var id in candidates) {
+                if (id == "gnome" || id.has_prefix ("gnome-")) continue;
+                if (id == wm_id || id == FALLBACK_ID) continue;
+                result += id;
+            }
+            result += wm_id;
+            result += FALLBACK_ID;
+            return result;
+        }
+
         // The most specific desktop id, or "default" when XDG_CURRENT_DESKTOP is unset.
         public string primary {
             get { return candidates[0]; }

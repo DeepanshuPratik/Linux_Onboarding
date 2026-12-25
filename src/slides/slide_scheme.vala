@@ -17,12 +17,13 @@
 namespace linux_onboarding {
 
     /**
-     * Serves the compiled-in branding bundle to WebKit over an "app://" scheme.
+     * Serves the active branding directory to WebKit over an "app://" scheme.
      *
-     * WebKit cannot load resource:// URIs, and branding is deliberately compiled
-     * in rather than written to disk, so a custom scheme is the way to bridge the
-     * two. Slides then reference their assets relatively — <img src="assets/x.png">
-     * resolves to app:///slides/assets/x.png — exactly as they would on a filesystem.
+     * WebKit cannot be pointed at an arbitrary filesystem directory as an
+     * origin directly, so a custom scheme is the way to bridge the two. Slides
+     * then reference their assets relatively — <img src="assets/x.png">
+     * resolves to app:///slides/assets/x.png — exactly as they would on a
+     * filesystem, because under the hood that is exactly what they are.
      *
      * One host inside the scheme is reserved: app://action/<name> is not a file
      * but a message back to the app, so a page can drive the deck with a plain
@@ -65,11 +66,11 @@ namespace linux_onboarding {
                 var path = request.get_path ();
                 while (path.has_prefix ("/")) path = path.substring (1);
 
-                // One generated sheet alongside the bundled files: the desktop's
-                // accent, so a slide can match the window it sits in (#32). Not a
-                // file in the branding directory because its content depends on
-                // the session, which is exactly what a compiled-in bundle cannot
-                // express.
+                // One generated sheet alongside the branding's own files: the
+                // desktop's accent, so a slide can match the window it sits in
+                // (#32). Not a file in the branding directory because its
+                // content depends on the session, which is exactly what a
+                // directory on disk cannot express.
                 if (path == PALETTE_FILE) {
                     var css = Palette.web_palette_css ().data;
                     request.finish (new MemoryInputStream.from_data (css, null),
@@ -77,16 +78,24 @@ namespace linux_onboarding {
                     return;
                 }
 
-                var resource = Branding.RESOURCE_ROOT + "/" + path;
-                try {
-                    var bytes = GLib.resources_lookup_data (resource, ResourceLookupFlags.NONE);
-                    request.finish (new MemoryInputStream.from_bytes (bytes),
-                                    (int64) bytes.get_size (),
-                                    content_type_for (path));
-                } catch (Error e) {
-                    warning ("slide asset not bundled: %s", resource);
-                    request.finish_error (e);
+                var root = BrandingLocator.get_default ().root_dir;
+                if (root == null) {
+                    warning ("app://%s asked for, but no branding is configured", path);
+                    request.finish_error (new IOError.NOT_FOUND ("no branding configured"));
+                    return;
                 }
+
+                var file_path = Path.build_filename (root, path);
+                uint8[] contents;
+                try {
+                    FileUtils.get_data (file_path, out contents);
+                } catch (Error e) {
+                    warning ("slide asset not found: %s", file_path);
+                    request.finish_error (e);
+                    return;
+                }
+                request.finish (new MemoryInputStream.from_data (contents, null),
+                                contents.length, content_type_for (path));
             });
 
             // Without this the scheme is an opaque origin and a slide is refused
@@ -94,11 +103,12 @@ namespace linux_onboarding {
             ctx.get_security_manager ().register_uri_scheme_as_local (SCHEME);
         }
 
-        /** app:// URI for a resource path inside the branding bundle. */
-        public static string uri_for (string resource_path) {
-            var relative = resource_path;
-            if (relative.has_prefix (Branding.RESOURCE_ROOT))
-                relative = relative.substring (Branding.RESOURCE_ROOT.length);
+        /** app:// URI for a path inside the active branding directory. */
+        public static string uri_for (string absolute_path) {
+            var relative = absolute_path;
+            var root = BrandingLocator.get_default ().root_dir;
+            if (root != null && relative.has_prefix (root))
+                relative = relative.substring (root.length);
             while (relative.has_prefix ("/")) relative = relative.substring (1);
             return SCHEME + ":///" + relative;
         }

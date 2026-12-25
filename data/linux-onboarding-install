@@ -1,0 +1,286 @@
+#!/usr/bin/env bash
+#
+# Install a workflow from the marketplace into this user's config.
+#
+#     linux-onboarding-install gnome navigation     one workflow
+#     linux-onboarding-install gnome --all          everything for that desktop
+#     linux-onboarding-install gnome --list         what is available
+#
+# This ships **with the application**, from its own repository, rather than being
+# downloaded and run. That is the whole point: nothing is ever fetched and
+# executed. What is fetched is JSON and images, and this places them where the app
+# looks and then hands off to the app's own validator.
+#
+# It is deliberately boring about what it will accept. A workflow id arrives from
+# a URL and becomes a path on someone's disk, so anything that is not a plain
+# lowercase name is refused outright rather than sanitised into something
+# plausible.
+#
+# Requires: curl, jq.
+
+set -euo pipefail
+
+# Must match BRANDING_ROOT_BASE and BRANDING_POINTER_FILE in src/Constants.vala.
+# The marketplace repository is read from the active branding's branding.conf,
+# so a distro shipping its own marketplace does not have to patch this file.
+BRANDING_ROOT_BASE="/usr/share/linux-onboarding/branding"
+BRANDING_POINTER_FILE="/etc/linux-onboarding/branding"
+
+DEFAULT_BRANCH="main"
+SAFE_NAME_RE='^[a-z0-9][a-z0-9._-]*$'
+TIMEOUT=30
+
+die() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+# A name that may become a path segment, or nothing at all.
+#
+# `..` and `/` are the obvious attacks, but the rule is stricter than that on
+# purpose: the marketplace only ever contains lowercase names, so anything
+# else is either a typo or someone trying something.
+safe() {
+  local kind=$1 value=$2 lower
+  lower=$(printf '%s' "$value" | tr '[:upper:]' '[:lower:]')
+  [[ "$lower" =~ $SAFE_NAME_RE ]] ||
+    die "$kind '$value' is not a plain lowercase name; refusing to use it as a path"
+}
+
+fetch() {
+  local url=$1
+  [[ "$url" == https://* ]] || die "refusing to fetch over an insecure URL: $url"
+  curl --proto '=https' --tlsv1.2 -fsSL --max-time "$TIMEOUT" "$url" ||
+    die "cannot fetch $url"
+}
+
+fetch_to() {
+  local url=$1 dest=$2
+  [[ "$url" == https://* ]] || die "refusing to fetch over an insecure URL: $url"
+  mkdir -p "$(dirname "$dest")"
+  curl --proto '=https' --tlsv1.2 -fsSL --max-time "$TIMEOUT" -o "$dest" "$url" ||
+    die "cannot fetch $url"
+}
+
+# The manifest: the only way to learn which files a workflow is made of.
+# raw.githubusercontent serves single files and cannot list a directory,
+# without this there is no way to know that a workflow has three images.
+load_index() {
+  fetch "https://raw.githubusercontent.com/$1/$2/index.json"
+}
+
+# The active branding's directory, resolved in the order BrandingLocator uses.
+# Not the folder being installed: that is a desktop, and an Ubuntu branding
+# installing "gnome" workflows is the ordinary case.
+active_branding_dir() {
+  if [[ -n "${LINUX_ONBOARDING_BRANDING_DIR:-}" ]]; then
+    printf '%s' "$LINUX_ONBOARDING_BRANDING_DIR"
+    return
+  fi
+  local name=""
+  [[ -r "$BRANDING_POINTER_FILE" ]] && read -r name < "$BRANDING_POINTER_FILE" || true
+  [[ -n "$name" ]] || return 1
+  printf '%s' "$BRANDING_ROOT_BASE/$name"
+}
+
+# Default --repo: the [Marketplace] Repo of the branding.conf in directory $1.
+repo_from() {
+  local conf="$1/branding.conf"
+  [[ -f "$conf" ]] || return 1
+  awk -F'=' '
+    /^\[Marketplace\]/ { insect = 1; next }
+    /^\[/               { insect = 0 }
+    insect && $1 == "Repo" {
+      val = $2
+      for (i = 3; i <= NF; i++) val = val "=" $i
+      gsub(/^[ \t]+|[ \t\r]+$/, "", val)
+      print val; found = 1; exit
+    }
+    END { if (!found) exit 1 }
+  ' "$conf"
+}
+
+usage() {
+  cat <<EOF
+usage: linux-onboarding-install <desktop> [<workflow>] [options]
+
+  <desktop>           marketplace folder, e.g. gnome, regolith, sway
+  <workflow>          workflow id to install
+
+options:
+  --all               install every workflow for this desktop
+  --list              show what is available and install nothing
+  --force             replace a workflow that is already installed
+  --repo OWNER/NAME   marketplace repository (default: read from the
+                      active branding's branding.conf)
+  --branch NAME       marketplace branch (default: $DEFAULT_BRANCH)
+EOF
+}
+
+desktop=""
+workflow=""
+all=false
+list=false
+force=false
+repo=""
+branch="$DEFAULT_BRANCH"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --all)    all=true; shift ;;
+    --list)   list=true; shift ;;
+    --force)  force=true; shift ;;
+    --repo)   [[ $# -ge 2 ]] || die "--repo needs a value"; repo=$2; shift 2 ;;
+    --branch) [[ $# -ge 2 ]] || die "--branch needs a value"; branch=$2; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) die "unknown option: $1" ;;
+    *)
+      if [[ -z "$desktop" ]]; then desktop=$1
+      elif [[ -z "$workflow" ]]; then workflow=$1
+      else die "unexpected argument: $1"
+      fi
+      shift
+      ;;
+  esac
+done
+
+[[ -n "$desktop" ]] || { usage >&2; exit 1; }
+safe "desktop name" "$desktop"
+
+if [[ -z "$repo" ]]; then
+  branding_dir=$(active_branding_dir) ||
+    die "no branding is active ($BRANDING_POINTER_FILE names none), and no --repo given"
+  repo=$(repo_from "$branding_dir") && [[ -n "$repo" ]] ||
+    die "$branding_dir/branding.conf names no [Marketplace] Repo=, and no --repo given"
+fi
+
+index_json=$(load_index "$repo" "$branch")
+
+entries_json=$(printf '%s' "$index_json" | jq -c --arg d "$desktop" '.desktops[$d] // empty')
+if [[ -z "$entries_json" ]]; then
+  known=$(printf '%s' "$index_json" | jq -r '.desktops | keys | join(", ")')
+  die "no workflows for '$desktop'. Available: ${known:-none}"
+fi
+
+if $list; then
+  count=$(printf '%s' "$entries_json" | jq 'length')
+  echo "$count workflow(s) for $desktop:"
+  echo
+  printf '%s' "$entries_json" | jq -r '.[] | "  \(.id)\n      \(.name) — \(.steps) steps"'
+  exit 0
+fi
+
+if $all; then
+  chosen_json=$entries_json
+elif [[ -n "$workflow" ]]; then
+  safe "workflow id" "$workflow"
+  chosen_json=$(printf '%s' "$entries_json" | jq -c --arg w "$workflow" '[.[] | select(.id == $w)]')
+  [[ "$(printf '%s' "$chosen_json" | jq 'length')" -gt 0 ]] || {
+    available=$(printf '%s' "$entries_json" | jq -r '[.[].id] | join(", ")')
+    die "'$workflow' is not in $desktop. Available: $available"
+  }
+else
+  die "name a workflow, or pass --all. Try --list to see what there is."
+fi
+
+target_root="${XDG_CONFIG_HOME:-$HOME/.config}/linux-onboarding/$desktop"
+
+installed=()
+staging_dirs=()
+cleanup() {
+  local d
+  for d in "${staging_dirs[@]:-}"; do
+    [[ -n "$d" && -d "$d" ]] && rm -rf "$d"
+  done
+  return 0   # the trap's own status must never override the script's real exit code
+}
+trap cleanup EXIT
+
+# Downloaded into a temporary directory and moved into place only once every
+# file has arrived, so a broken connection cannot leave half a workflow in the
+# user's config for the app to trip over.
+install_one() {
+  local id=$1 target="$target_root/$1" staging file
+
+  # Checked here and not only on the command line: with --all the id comes
+  # straight out of the fetched index, and it is about to reach rm -rf.
+  safe "workflow id" "$id"
+
+  if [[ -e "$target" && "$force" != true ]]; then
+    die "$target already exists. Pass --force to replace it."
+  fi
+
+  staging=$(mktemp -d)
+  staging_dirs+=("$staging")
+
+  while IFS= read -r file; do
+    local lower dest
+    lower=$(printf '%s' "$file" | tr '[:upper:]' '[:lower:]')
+    case "$lower" in
+      */*/*) die "manifest lists '$file', which is not a shape this installs" ;;
+      assets/*)
+        safe "asset name" "${lower#assets/}"
+        dest="$staging/assets/${file#assets/}"
+        ;;
+      */*) die "manifest lists '$file', which is not a shape this installs" ;;
+      *)
+        safe "file name" "$lower"
+        dest="$staging/$file"
+        ;;
+    esac
+    fetch_to "https://raw.githubusercontent.com/$repo/$branch/workflows/$desktop/$id/$file" "$dest"
+    echo "  fetched $file"
+  done < <(printf '%s' "$entries_json" | jq -r --arg w "$id" '.[] | select(.id == $w) | .files[]')
+
+  rm -rf "$target"
+  mkdir -p "$(dirname "$target")"
+  mv "$staging" "$target"
+  installed+=("$target")
+}
+
+while IFS= read -r entry; do
+  id=$(printf '%s' "$entry" | jq -r '.id')
+  name=$(printf '%s' "$entry" | jq -r '.name')
+  echo "$id: $name"
+  install_one "$id"
+done < <(printf '%s' "$chosen_json" | jq -c '.[]')
+
+# Ask the app whether it accepts what was just installed.
+#
+# --check-workflows is the offline validator; running it here means a bad
+# workflow is caught now rather than in the middle of practising.
+#
+# Run as a session of the desktop just installed for. The app reads only the
+# folders that suit the session it is in, so from sway it would pass a broken
+# gnome workflow without having looked at it.
+verify() {
+  if ! command -v linux-onboarding >/dev/null 2>&1; then
+    echo "note: linux-onboarding is not on PATH, so the install was not verified."
+    return 0
+  fi
+
+  local output
+  if output=$(env -u SWAYSOCK -u I3SOCK XDG_CURRENT_DESKTOP="$desktop" \
+               linux-onboarding --check-workflows 2>&1); then
+    return 0
+  fi
+
+  echo >&2
+  echo "The app refused it:" >&2
+  { printf '%s\n' "$output" | grep -iE '!!|problem' ||
+    printf '%s\n' "$output" | tail -3; } | sed 's/^/    /' >&2
+  echo >&2
+  echo "    Run 'linux-onboarding --check-workflows' yourself for the full report." >&2
+  return 1
+}
+
+if ! verify; then
+  for path in "${installed[@]}"; do rm -rf "$path"; done
+  die "the app rejected this workflow, so it has been removed again.
+       Nothing was left in your config. Please report it to the marketplace."
+fi
+
+echo
+echo "Installed ${#installed[@]} workflow(s) into $target_root."
+echo "They appear in the app's catalogue next time you open it."

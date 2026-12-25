@@ -95,6 +95,23 @@
     opacity: 0.7;
 }
 
+/* The window's only visible way out, so quiet but never hidden. */
+.close-button {
+    background: none;
+    border: none;
+    box-shadow: none;
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border-radius: 99px;
+    opacity: 0.85;
+}
+
+.close-button:hover {
+    background-color: alpha(currentColor, 0.12);
+    opacity: 1;
+}
+
 /* Primary call to action. Worn by the deck's Next button and the catalogue's
    marketplace link, so it lives here rather than with either of them. */
 .pill-button {

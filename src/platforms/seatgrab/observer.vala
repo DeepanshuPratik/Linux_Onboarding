@@ -140,8 +140,12 @@ namespace linux_onboarding {
                 armed_mask |= keys.modifierMasks[tokens[i]];
 
             var last = tokens[tokens.length - 1];
-            armed_from_table = keys.nonModifiers.get (last) != (uint) null;
-            armed_key = armed_from_table ? keys.nonModifiers[last] : (uint) last[0];
+            // By name rather than by first character, which turned "Up" into
+            // "U" and "F4" into "F": steps no key press could complete.
+            var keysym = spec.to_keysym (last);
+            armed_key = Gdk.keyval_from_name (keysym);
+            // A named key is the same key with Shift held; a letter is not.
+            armed_from_table = keysym.char_count () > 1;
 
             listening = true;
 

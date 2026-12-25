@@ -38,6 +38,10 @@ namespace linux_onboarding {
         private const int WINDOW_HEIGHT = 620;
 
         private Gtk.Box container;
+
+        // The container with the close button floated over its corner. This is
+        // what a practice page swaps with.
+        private Gtk.Overlay deck;
         private Hdy.Carousel carousel;
         private WorkFlowPage workflowPage;
         private Gee.List<Workflow> workflows;
@@ -98,7 +102,10 @@ namespace linux_onboarding {
             container.hexpand = true;
             container.vexpand = true;
             container.get_style_context().add_class("main-container");
-            this.add(container);
+            deck = new Gtk.Overlay ();
+            deck.add (container);
+            deck.add_overlay (build_close_button ());
+            this.add (deck);
 
             carousel = new Hdy.Carousel();
             container.add(carousel);
@@ -107,11 +114,11 @@ namespace linux_onboarding {
             carousel_indicator.set_carousel(carousel);
             container.add(carousel_indicator);
 
-            workflows = new WorkflowLocator ().load ();
+            workflows = new WorkflowLocator (PlatformRegistry.probe ().window_manager ()).load ();
 
             var worflowsListPage = new WorkFlows(workflows, (workflow)=>{
               create_practice_page(workflow);
-              this.remove(container);
+              this.remove(deck);
               this.add(workflowPage);
               this.show_all();
             });
@@ -183,6 +190,9 @@ namespace linux_onboarding {
                 if (key.keyval == KEY_CODE_ESCAPE) quit();
                 return false;
             });
+
+            // Which needs keys to arrive in the first place.
+            X11Focus.attach (this);
 
             var is_wayland = PlatformRegistry.probe ().is_wayland ();
 
@@ -390,9 +400,31 @@ namespace linux_onboarding {
         public void create_practice_page(Workflow workflow){
           workflowPage = new WorkFlowPage(workflow, practice, ()=>{
             this.remove(workflowPage);
-            this.add(container);
+            this.add(deck);
             this.show_all();
           });
+        }
+
+        /**
+         * The visible way out, for a window with no titlebar. The practice page
+         * has none: it has its own CANCEL, and shrinks to a card with no room.
+         */
+        private Gtk.Button build_close_button () {
+            var button = new Gtk.Button.from_icon_name ("window-close-symbolic", Gtk.IconSize.BUTTON);
+            button.halign = Gtk.Align.END;
+            button.valign = Gtk.Align.START;
+            button.margin = 12;
+            button.tooltip_text = "Close (Esc)";
+            button.get_accessible ().set_name ("Close");
+            // Never the focused widget, so a stray Enter or Space cannot close
+            // the app. Escape is the keyboard's way to do this.
+            button.can_focus = false;
+            // For its colour: a dark theme.css names one for this class, while the
+            // default foreground follows the GTK theme and may be dark on dark.
+            button.get_style_context ().add_class ("text-secondary");
+            button.get_style_context ().add_class ("close-button");
+            button.clicked.connect (quit);
+            return button;
         }
 
         /**

@@ -66,10 +66,26 @@ meson compile -C build
 meson test -C build     # optional, but does not take long
 ```
 
-This builds with the reference Regolith branding shipped in the repository.
-Point the build at your own branding later with
-`-DBranding_dir=/path/to/my-distro-branding` — see
-[docs/DISTRO-GUIDE.md](docs/DISTRO-GUIDE.md).
+This builds brand-agnostic: branding is a separate package now, read from disk
+at runtime rather than compiled in (see
+[docs/DISTRO-GUIDE.md](docs/DISTRO-GUIDE.md)). The example brandings and their
+workflows are not part of this build.
+
+While developing, use a dev build instead. It loads the example that suits the
+desktop you are on, straight from `example/branding/`:
+
+```bash
+meson setup build-dev -Ddev=true
+meson compile -C build-dev
+./build-dev/linux-onboarding
+```
+
+Do not install or package a dev build: it reads from this source tree. To see a
+particular branding, in either build:
+
+```bash
+LINUX_ONBOARDING_BRANDING_DIR="$(pwd)/example/branding/regolith" ./build/linux-onboarding
+```
 
 ### 3. Install
 
@@ -116,21 +132,24 @@ reference card) rather than failing silently.
 
 ## For distro maintainers
 
-Everything the user sees is replaceable. Point the build at your own branding
-directory:
+Everything the user sees is replaceable, and it ships as **its own package**:
+this repository builds a brand-agnostic core, and your branding is a separate
+package that depends on it. Copy one of `example/branding/*/` to start, edit
+`branding.conf`, `theme.css`, the logo and the HTML slides, then package the
+result to install at:
 
-```bash
-meson setup build -DBranding_dir=/path/to/my-distro-branding
+```
+/usr/share/linux-onboarding/branding/<your-name>/    branding.conf, theme.css, logo.png, welcome.html, slides/, workflows/
+/etc/linux-onboarding/branding                       one line: <your-name>
 ```
 
-That directory holds your `branding.conf`, `theme.css`, logo, HTML slides and
-default workflows, and all of it is compiled into the binary — a shipped build
-carries its own identity and cannot lose it. Workflows are additionally
-discovered from disk at runtime, so they can be extended after release.
+That pointer file is what tells a shared `linux-onboarding` binary which
+branding is active — your package writes it, and depends on `linux-onboarding`
+the way any add-on package depends on what it extends.
 
 **→ [docs/DISTRO-GUIDE.md](docs/DISTRO-GUIDE.md)** covers the directory layout,
 `branding.conf`, the theming contract, the workflow JSON schema, how workflows
-are keyed by desktop environment, and how to lay out a marketplace repository.
+are matched to the desktop, and how to lay out a marketplace repository.
 
 ## Which desktops are supported
 
@@ -142,10 +161,10 @@ are keyed by desktop environment, and how to lay out a marketplace repository.
 | GNOME on Wayland | Yes* — keyboard-only seat grab → `zwp_keyboard_shortcuts_inhibit_v1` |
 | KDE (KWin) on Wayland | Yes*† — same grab; bindings read from `kglobalshortcutsrc` |
 
-\* GNOME now ships a workflow set, bundled in `data/branding/gnome/workflows/`,
+\* GNOME now ships a workflow set — `example/branding/gnome/workflows/` —
 every step resolving to a real GNOME action. KDE is **unauthored**: the
-platform is implemented, but no KDE branding directory bundles a workflow set,
-so practice has nothing to teach there until someone authors one.
+platform is implemented, but no example branding bundles a workflow set for
+it, so practice has nothing to teach there until someone authors one.
 
 † KDE has **never been run on a Plasma machine**. The observer and dispatcher are
 the ones GNOME uses, and KWin has honoured the shortcuts inhibitor since Plasma
@@ -170,7 +189,7 @@ src/
 │   ├── platform.vala     the Platform interface
 │   └── registry.vala     the compile-time ordered platform list
 ├── keys/          key parsing, safe keysym shapes, the binding-mode sanitiser
-├── branding/      the compiled-in distro identity
+├── branding/      the active distro identity, read from disk at runtime
 ├── slides/        WebKit-rendered featured slides
 ├── workflows/     workflow model, tolerant parser, layered discovery
 ├── flow/          the catalogue and the step-by-step practice page
@@ -211,7 +230,7 @@ rest fall through to the next platform. Worked example and the full contract:
 ## Screenshots
 
 The welcome page the user sees when the deck first opens, for each of the
-five drop-in brandings in `data/branding/`. The carousel window is cropped
+five drop-in brandings in `example/branding/`. The carousel window is cropped
 from a 1280×800 Xephyr run at the deck's native 900×620.
 
 | | |
@@ -220,7 +239,7 @@ from a 1280×800 Xephyr run at the deck's native 900×620.
 | ![sway welcome — terminal hero showing ~/.config/sway/config as the brand mark](docs/screenshots/sway-welcome.png) | ![X11 welcome — the fallback deck, with a large white X glyph and an honest "this isn't a desktop" intro](docs/screenshots/x11-welcome.png) | |
 
 The deck the project itself is built against is `regolith/`. The others
-ship as sibling brandings — see [data/branding/README.md](data/branding/README.md).
+ship as sibling brandings — see [example/branding/README.md](example/branding/README.md).
 
 ## Licence
 

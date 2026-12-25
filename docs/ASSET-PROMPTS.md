@@ -21,8 +21,8 @@ There are **two** slots, and they have different rules.
 | Formats | PNG, JPEG, GIF (animated) | Anything WebKit takes: + SVG, WebP, APNG |
 | Video | **No.** GdkPixbuf has no MP4 | No `<video>` in the bundle either |
 
-Both are compiled into the binary as GResource, so **file size is binary size**.
-A 5 MB GIF is 5 MB of executable shipped to every user. Keep a step image under
+Both ship as plain files in your branding package, so **file size is install
+size**. A 5 MB GIF is 5 MB shipped to every user. Keep a step image under
 ~200 KB and an animation under ~600 KB.
 
 Three behaviours worth knowing, all of them recent:

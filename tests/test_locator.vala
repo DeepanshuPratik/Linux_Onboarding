@@ -154,31 +154,81 @@ namespace linux_onboarding.Tests {
         }
     }
 
-    /**
-     * The reported bug, as a test: Ubuntu's XDG_CURRENT_DESKTOP normalises to
-     * ["ubuntu", "gnome", "default"], and this repo bundles no "ubuntu"
-     * workflows directory — only the fallthrough to "gnome" makes an Ubuntu
-     * GNOME session load anything but the fallback set.
-     */
-    private void test_locator_falls_through_to_first_existing_candidate () {
-        var root = locator_tmpdir ();
-        DirUtils.create_with_parents (Path.build_filename (root, "gnome"), 0755);
+    /** An installed copy of a bundled workflow updates it in place. */
+    private void test_locator_same_name_replaces_lower_layer () {
+        var bundled = locator_tmpdir ();
+        write_workflow (bundled, "01.json", "Getting Around", null);
+        write_workflow (bundled, "02.json", "Windows", null);
+        var user = locator_tmpdir ();
+        write_workflow (Path.build_filename (user, "getting-around"), "getting-around.json", "Getting Around", null);
+        write_workflow (Path.build_filename (user, "extra"), "extra.json", "Extra", null);
 
-        var candidates = Desktop.build_candidates ("Ubuntu:GNOME");
-        var chosen = WorkflowLocator.first_existing_candidate (root, candidates);
+        var all = load_from (bundled);
+        WorkflowLocator.overlay (all, load_from (user));
 
-        check_str ("skips missing ubuntu/, lands on gnome/",
-                   chosen, Path.build_filename (root, "gnome"));
+        string[] names = {};
+        foreach (var w in all) names += w.name;
+        check_str ("order kept, nothing twice", string.joinv (", ", names), "Getting Around, Windows, Extra");
+        check_str ("the installed copy won", all[0].base_dir, Path.build_filename (user, "getting-around"));
     }
 
-    /** When nothing on the candidate list exists under root, there is nothing to fall back to. */
-    private void test_locator_no_existing_candidate_is_null () {
+    /** Two the user installed side by side are both theirs to keep. */
+    private void test_locator_same_name_within_a_layer_is_kept () {
+        var user = locator_tmpdir ();
+        write_workflow (Path.build_filename (user, "a"), "a.json", "Windows", null);
+        write_workflow (Path.build_filename (user, "b"), "b.json", "Windows", null);
+
+        var all = new Gee.ArrayList<Workflow> ();
+        WorkflowLocator.overlay (all, load_from (user));
+        check_int ("both", all.size, 2);
+    }
+
+    /** Which folders a session reads, given the folders that exist under a layer. */
+    private void check_layer (string what, string[] existing, string? branding,
+                              string xdg_current_desktop, string wm, string expected) {
         var root = locator_tmpdir ();
-        var chosen = WorkflowLocator.first_existing_candidate (root, {"ubuntu", "gnome", "default"});
-        check_str ("no directory matches", chosen, null);
+        foreach (var id in existing)
+            DirUtils.create_with_parents (Path.build_filename (root, id), 0755);
+
+        var ids = Desktop.workflow_ids (Desktop.build_candidates (xdg_current_desktop), wm);
+        string[] names = {};
+        foreach (var dir in WorkflowLocator.layer_dirs (root, branding, ids))
+            names += Path.get_basename (dir);
+        check_str (what, string.joinv (" ", names), expected);
+    }
+
+    private const string REGOLITH_I3 = "Regolith:GNOME-Flashback:GNOME";
+
+    private void test_locator_desktop_gnome () {
+        check_layer ("Ubuntu falls through to gnome", {"gnome", "sway"}, "ubuntu", "ubuntu:GNOME", "", "gnome");
+        check_layer ("the branding's folder does not hide gnome",
+                     {"ubuntu", "gnome"}, "ubuntu", "ubuntu:GNOME", "", "ubuntu gnome");
+        check_layer ("plain GNOME reads gnome once", {"gnome", "default"}, "gnome", "GNOME", "", "gnome");
+        check_layer ("no branding still gets the desktop's", {"gnome"}, null, "GNOME", "", "gnome");
+    }
+
+    /** GNOME is announced in all of these, and its shortcuts do nothing in any. */
+    private void test_locator_desktop_tiling_wm_skips_gnome () {
+        check_layer ("Regolith on i3", {"gnome"}, "regolith", REGOLITH_I3, "i3", "");
+        check_layer ("Regolith on i3 reads i3", {"gnome", "i3"}, "regolith", REGOLITH_I3, "i3", "i3");
+        check_layer ("another branding on Regolith",
+                     {"gnome", "i3", "regolith"}, "acme", REGOLITH_I3, "i3", "regolith");
+        check_layer ("Regolith on sway", {"gnome", "sway"}, "regolith-wayland",
+                     "Regolith-Wayland:GNOME:sway", "sway", "sway");
+        check_layer ("plain sway", {"gnome", "sway"}, "acme", "sway", "sway", "sway");
+    }
+
+    private void test_locator_desktop_default_is_last_resort () {
+        check_layer ("used when nothing matches", {"default", "gnome"}, "acme", "XFCE", "", "default");
+        check_layer ("not added to a match", {"default", "acme"}, "acme", "XFCE", "", "acme");
     }
 
     public void register_locator () {
+        Test.add_func ("/locator/same-name-replaces-lower-layer", test_locator_same_name_replaces_lower_layer);
+        Test.add_func ("/locator/same-name-within-a-layer-is-kept", test_locator_same_name_within_a_layer_is_kept);
+        Test.add_func ("/locator/desktop-gnome", test_locator_desktop_gnome);
+        Test.add_func ("/locator/desktop-tiling-wm-skips-gnome", test_locator_desktop_tiling_wm_skips_gnome);
+        Test.add_func ("/locator/desktop-default-is-last-resort", test_locator_desktop_default_is_last_resort);
         Test.add_func ("/locator/flat", test_locator_finds_flat_workflows);
         Test.add_func ("/locator/own-folder", test_locator_finds_workflow_in_its_own_folder);
         Test.add_func ("/locator/images-beside-json", test_locator_images_resolve_beside_their_own_json);
@@ -186,7 +236,5 @@ namespace linux_onboarding.Tests {
         Test.add_func ("/locator/one-level-only", test_locator_does_not_recurse_further);
         Test.add_func ("/locator/folder-with-several-jsons", test_locator_ignores_a_folder_with_several_jsons);
         Test.add_func ("/locator/stable-order", test_locator_order_is_stable);
-        Test.add_func ("/locator/falls-through-to-first-existing-candidate", test_locator_falls_through_to_first_existing_candidate);
-        Test.add_func ("/locator/no-existing-candidate-is-null", test_locator_no_existing_candidate_is_null);
     }
 }

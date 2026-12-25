@@ -15,4 +15,11 @@ namespace linux_onboarding {
     // reaching the locator for a string would drag workflow parsing into the
     // test target.
     public const string DATA_SUBDIR = "linux-onboarding";
+
+    // Where a distro's branding package drops its files, and the one-line
+    // pointer naming which one is active. Hardcoded FHS paths rather than
+    // meson-templated, for the same reason APP_PATH is: this has to be a
+    // compile-time constant, so we write it out fully. See BrandingLocator.
+    public const string BRANDING_ROOT_BASE   = "/usr/share/linux-onboarding/branding";
+    public const string BRANDING_POINTER_FILE = "/etc/linux-onboarding/branding";
 }

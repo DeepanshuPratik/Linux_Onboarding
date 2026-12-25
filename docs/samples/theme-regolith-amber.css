@@ -1,13 +1,13 @@
 /*
  * Sample distro theme: "Regolith Amber" — dark, warm, square.
  *
- * Drop-in replacement for data/branding/regolith/theme.css. Deliberately as
+ * Drop-in replacement for example/branding/regolith/theme.css. Deliberately as
  * far from the shipped blue theme as the contract allows, so a build that has
  * picked it up is obvious at a glance rather than something you have to
  * squint at.
  *
  *     cp docs/samples/theme-regolith-amber.css \
- *        data/branding/regolith/theme.css
+ *        example/branding/regolith/theme.css
  *     meson compile -C build
  *
  * Two companion knobs live outside this file — see docs/samples/README.md.

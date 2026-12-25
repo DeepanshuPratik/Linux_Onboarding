@@ -8,35 +8,69 @@ The split to understand before anything else:
 
 | | Where it comes from | Why |
 |---|---|---|
-| Branding, theme, logo, slides | **Compiled into your build** | A shipped build carries its own identity. It cannot go missing, be half-installed, or change underneath the user. |
+| Branding, theme, logo, slides | **A separate package you build and ship** | Independent of this one, so a distro's identity is a normal add-on rather than a fork of the whole app. |
 | Workflows | **Found on disk at runtime** | These are meant to be extended after release, by you, by an admin, or by the user. |
 
-## Building with your branding
+## Packaging your branding
 
-`-DBranding_dir` has no default — configure fails with the list of bundled
-options rather than silently compiling in Regolith's branding for a distro that
-never asked for it:
+`linux-onboarding` itself is brand-agnostic — a plain `meson setup build` needs
+nothing from you and installs no identity at all. Your branding is its own
+package, installed to a fixed path this package already knows to look at, and
+it depends on `linux-onboarding` the way any add-on depends on what it extends:
 
-```bash
-meson setup build
-# ERROR: -DBranding_dir is required.
-# Available under data/branding/: gnome, regolith, regolith-wayland, sway, x11
+```
+/usr/share/linux-onboarding/branding/<your-name>/    your branding.conf, theme.css, logo.png, welcome.html, slides/, workflows/
+/etc/linux-onboarding/branding                       one line: <your-name>
 ```
 
-Point it at one of those, or your own:
+The pointer file is what makes one branding *active* — `BrandingLocator` reads
+it, then reads everything else straight out of your directory at runtime. A
+sketch of what your package's install step does:
 
 ```bash
-meson setup build -DBranding_dir=data/branding/gnome
-# or, for a distro of your own:
-cp -r data/branding/regolith /path/to/my-distro-branding   # any of the five works as a starting point
+# your-branding.install / postinst / equivalent
+install -d /usr/share/linux-onboarding/branding/your-name
+cp -r branding.conf theme.css logo.png welcome.html slides workflows \
+    /usr/share/linux-onboarding/branding/your-name/
+install -d /usr/share/icons/hicolor/512x512/apps
+cp logo.png /usr/share/icons/hicolor/512x512/apps/org.linux.Onboarding.png
+echo your-name > /etc/linux-onboarding/branding
+```
+
+Note the launcher icon: `linux-onboarding` installs none by default (it has no
+branding directory to source one from), so your package installs it — same
+`logo.png`, just also copied under the app id.
+
+A Debian package would name the dependency directly:
+
+```
+# debian/control
+Package: your-distro-onboarding-branding
+Depends: linux-onboarding
+```
+
+### Trying one without packaging anything
+
+Two ways to run against an `example/branding/<name>/` while developing, neither
+touching `/usr` or `/etc`:
+
+```bash
+# no rebuild — reads the directory fresh every launch
+LINUX_ONBOARDING_BRANDING_DIR=/path/to/my-distro-branding ./build/linux-onboarding
+
+# or bake it in as this build's own default (still just a filesystem read;
+# no compiling of anything branding-related happens either way)
 meson setup build -DBranding_dir=/path/to/my-distro-branding
 meson compile -C build
 ./build/linux-onboarding
 ```
 
-Everything in that directory is compiled in. The resource manifest is generated
-at configure time, so you never hand-maintain a file list — add a slide and
-rebuild.
+To work on the app with the bundled examples, configure with `-Ddev=true`: it
+loads the one that suits the running desktop. Never package a build configured
+that way.
+
+`-DBranding_dir` is a convenience only — it has no default, and a real
+packaged build normally leaves it unset entirely.
 
 ### Directory layout
 
@@ -145,6 +179,7 @@ win. The styling contract — the class names worth overriding — is:
 | `.playButton`, `.cancelButton` | Practice controls |
 | `.workflow-button`, `.add-tile` | Catalogue tiles |
 | `.add-tile-plus` | The add-tile icon — colour only; its size is set in code |
+| `.close-button` | The × in the corner. Also carries `.text-secondary`, which gives it its colour |
 | `.focus-prompt`, `.focus-prompt-text` | The "another window has the keyboard" prompt |
 
 Note GTK CSS is not web CSS: there is no `max-width`, no `line-height`, no
@@ -314,7 +349,7 @@ LastSeenBrandingVersion=1.1
 Per desktop, not per machine, because a user who moves from Regolith to GNOME
 has not seen your deck on GNOME — and what it introduces, the catalogue and the
 practice loop, is different there. The group name is the normalised desktop id,
-the same one that keys `workflows/` (see "Keyed by desktop environment"), so
+the same one workflow folders are matched by (see "Where they are found"), so
 `Regolith-Wayland` and `Regolith-X11` share one record.
 
 A file written by a version before this carried a single `[State]` group with no
@@ -403,12 +438,12 @@ Everything in the desktop file below the basename is yours. `Name`,
 read correctly under any distro; replace them with your own wording.
 
 The icon is **not** a fixed asset of this repository — it is `logo.png` from
-your `-DBranding_dir`, installed under the application id. Rebranding the build
-rebrands the launcher icon with it, and no distro ships another distro's logo by
-accident. The contract that comes with that: **`logo.png` should be a square
-PNG**, 512×512 in the shipped Regolith branding. A non-square one still
-installs, it just looks wrong at launcher sizes. If your branding directory has
-no `logo.png` at all, configuration warns and the launcher falls back to a
+your branding package, installed under the application id (see "Packaging your
+branding" above: your package's own job now, since this one has no branding
+directory to source an icon from by default). The contract that comes with
+that: **`logo.png` should be a square PNG**, 512×512 in the reference
+brandings under `example/branding/`. A non-square one still installs, it just
+looks wrong at launcher sizes. Installing none at all leaves the launcher on a
 generic icon.
 
 ### On sway there is no app_id at all
@@ -429,57 +464,66 @@ happens, so they see the effect.
 ### Where they are found
 
 All four layers are read and the results combined, so a user-installed workflow
-appears next to your built-in ones:
+appears next to your branding's own ones:
 
 ```
-resource:///org/linux/Onboarding/branding/workflows/   your build
-$XDG_DATA_DIRS/linux-onboarding/workflows/             distro packages
-$XDG_CONFIG_DIRS/linux-onboarding/workflows/           sysadmin (/etc/xdg)
-$XDG_CONFIG_HOME/linux-onboarding/workflows/           the user (~/.config)
+<branding root>/workflows/                      your branding package
+$XDG_DATA_DIRS/linux-onboarding/<id>/           distro packages
+$XDG_CONFIG_DIRS/linux-onboarding/<id>/         sysadmin (/etc/xdg)
+$XDG_CONFIG_HOME/linux-onboarding/<id>/         the user (~/.config), and marketplace installs
 ```
 
-### Your build's own workflows are flat
+In the last three, two folders are read when they exist: the one named after the
+active branding, and the one that best matches **the desktop that is running**.
+That second one is why an Ubuntu branding picks up the marketplace's `gnome`
+workflows without you configuring anything, and why a machine with both GNOME
+and sway installed teaches each session its own shortcuts.
 
-`workflows/` under your `-DBranding_dir` holds your `.json` files directly —
-no per-desktop subdirectory:
+The desktop comes from `XDG_CURRENT_DESKTOP`, tried name by name:
+
+| Session | `XDG_CURRENT_DESKTOP` | Folders tried, first match wins |
+|---|---|---|
+| Ubuntu | `ubuntu:GNOME` | `ubuntu`, `gnome` |
+| Regolith on i3 | `Regolith:GNOME-Flashback:GNOME` | `regolith`, `i3` |
+| Regolith on sway | `Regolith-Wayland:GNOME:sway` | `regolith`, `sway` |
+
+Regolith announces GNOME too, but GNOME's shortcuts do nothing under a tiling
+window manager. When the app recognises i3 or sway, it skips the GNOME names and
+tries the window manager's own. A `default` folder is read only when nothing
+else matched.
+
+When two of these places hold a workflow with the same `name`, the one lower in
+the list above is shown, in the other's position. So a user who installs a newer
+copy of a workflow you bundle sees the newer one, not both.
+
+### Your branding's own workflows are flat
+
+`workflows/` under your branding directory holds your `.json` files directly:
 
 ```
 workflows/01-launching.json
 workflows/02-navigation.json
 ```
 
-That build already committed to one distro's identity at configure time, so
-there is no desktop id left to disambiguate: a GNOME build's bundled workflows
-are GNOME's, full stop.
+### The other three layers
 
-### The other three layers are keyed by desktop environment
-
-Distro packages, sysadmin config and the user's own directory are not tied to
-any one build, so each of those three holds one subdirectory per desktop id
-instead:
+Distro packages, sysadmin config and the user's own directory each hold one
+subdirectory per desktop or branding:
 
 ```
-workflows/regolith/*.json
-workflows/gnome/*.json
-workflows/default/*.json
+linux-onboarding/gnome/*.json
+linux-onboarding/regolith/*.json
 ```
 
-The id comes from `XDG_CURRENT_DESKTOP`, which is a colon-separated list. Each
-token is lowercased and stripped of a trailing `-wayland` / `-x11`, then tried
-in order, then `default`:
+A workflow can also arrive in its own folder rather than flat — the shape the
+marketplace ships, so its images can't collide with another workflow's:
 
 ```
-Regolith-Wayland:GNOME:sway  ->  regolith, gnome, sway, default
-ubuntu:GNOME                 ->  ubuntu, gnome, default
-KDE                          ->  kde, default
+linux-onboarding/gnome/navigation/navigation.json
+linux-onboarding/gnome/navigation/assets/keys.png
 ```
 
-Within one of these three layers only the first match is read, so shipping
-both `regolith/` and `default/` gives Regolith users the specific set rather
-than both.
-
-Because the session suffix is stripped, `Regolith-Wayland` and `Regolith-X11`
-share one directory.
+Both shapes are read together within a layer.
 
 ### File format
 
@@ -576,8 +620,8 @@ every step whatever you supply.
 PNG, JPEG and GIF are read here (this is GdkPixbuf, not a browser — no SVG, no
 video). **Animated GIFs animate**; they used to be shown as a single frame. Keep
 one close to the slot size rather than shipping a 1600-wide animation to be
-scaled down on every frame, and remember everything here is compiled into the
-binary, so the file size is the user's download.
+scaled down on every frame, and remember every one of these ships as a plain
+file in your branding package, so the file size is the user's install.
 
 **→ [docs/ASSET-PROMPTS.md](ASSET-PROMPTS.md)** covers generating this art with
 an image model: the palette to hand it, why no image should contain text, the
@@ -650,12 +694,12 @@ The practical support table:
 | GNOME on Wayland | Yes* | Keyboard-only seat grab → `zwp_keyboard_shortcuts_inhibit_v1` |
 | KDE (KWin) on Wayland | Yes*† | Same keyboard-only grab; bindings from `kglobalshortcutsrc` |
 
-\* GNOME ships a workflow set as of this branch — bundled in
-`data/branding/gnome/workflows/`, whose steps all resolve against GNOME's own
-GSettings. KDE is **unauthored**: the platform implements observation,
-resolution and dispatch, but no KDE branding directory bundles any
-`workflows/*.json`, so practice has nothing to teach there until someone
-authors the set. The code path is complete the moment the JSON is supplied.
+\* GNOME ships a workflow set as of this branch — `example/branding/gnome/workflows/`,
+whose steps all resolve against GNOME's own GSettings. KDE is **unauthored**:
+the platform implements observation, resolution and dispatch, but no example
+branding bundles any `workflows/*.json` for it, so practice has nothing to
+teach there until someone authors the set. The code path is complete the
+moment the JSON is supplied.
 
 Authoring for GNOME has one constraint worth knowing before you start, and it is
 not obvious: **almost every GNOME default shortcut moves the keyboard somewhere
@@ -781,8 +825,8 @@ your-marketplace-repo/
 └── index.json          ← what the site and the install script read
 ```
 
-The flat `<desktop-id>/*.json` layout still works and is what older installs
-have; discovery reads both.
+The flat `<desktop>/*.json` layout still works and is what older
+installs have; discovery reads both.
 
 Your `branding.conf` names two different things, for two different audiences:
 
@@ -793,14 +837,15 @@ Repo=you/your-marketplace-repo          # the install script fetches from this
 ```
 
 `Url` should be a page that can explain itself and hand over a command. `Repo`
-is where `linux-onboarding-install` looks, and it is substituted into that
-script at build time so you do not patch it.
+is where `linux-onboarding-install` looks — read at *runtime* from your active
+branding's own `branding.conf`, so you do not patch the script and it always
+matches whichever branding is actually installed.
 
 ### Installing a marketplace workflow
 
 The app still fetches nothing itself. What ships beside it is
-`linux-onboarding-install`, which the marketplace's own page hands the user as a
-copy-able command:
+`linux-onboarding-install` (a bash script, needing `curl` and `jq`), which the
+marketplace's own page hands the user as a copy-able command:
 
 ```bash
 linux-onboarding-install gnome navigation    # one workflow
@@ -818,16 +863,16 @@ landed, the script takes it back out again.
 Nothing stops a user doing it themselves, and this is what the script automates:
 
 ```bash
-mkdir -p ~/.config/linux-onboarding/workflows/<desktop-id>
+mkdir -p ~/.config/linux-onboarding/<desktop>
 git clone <marketplace-url> /tmp/onboarding-marketplace
-cp /tmp/onboarding-marketplace/workflows/<desktop-id>/*.json \
-    ~/.config/linux-onboarding/workflows/<desktop-id>/
+cp -r /tmp/onboarding-marketplace/workflows/<desktop>/* \
+    ~/.config/linux-onboarding/<desktop>/
 ```
 
-Where `<desktop-id>` is the workflow directory for their desktop (`regolith`,
-`gnome`, `default`, …) — see "Keyed by desktop environment". A file in that
-location shows up in the catalogue next to the built-in workflows on the next
-launch, because workflow discovery reads `$XDG_CONFIG_HOME/...` at runtime.
+Where `<desktop>` is a folder this session reads — see "Where they are found"
+above. A file in that location shows up in the catalogue next to the
+branding's own workflows on the next launch, because workflow discovery reads
+`$XDG_CONFIG_HOME/...` at runtime.
 
 After copying, run `--check-workflows`. It is the offline place to catch a bad
 `key_id` — one that parses to an unmatchable key, or one the sanitiser rejected

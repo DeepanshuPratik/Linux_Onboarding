@@ -85,6 +85,7 @@ namespace linux_onboarding {
             // manager does not restack it and set_keep_above() would be a hint to
             // a window manager that is not managing this window.
             gdk_window.move_resize (normal_x + PRACTICE_OFFSET_X, 0, CARD_WIDTH, CARD_HEIGHT);
+            X11Focus.begin_practice ();
             return true;
         }
 
@@ -103,6 +104,7 @@ namespace linux_onboarding {
             shrunk = false;
 
             gdk_window.move_resize (normal_x, normal_y, normal_width, normal_height);
+            X11Focus.end_practice ();
             return true;
         }
     }

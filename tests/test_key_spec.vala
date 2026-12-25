@@ -243,5 +243,22 @@ namespace linux_onboarding.Tests {
             check_str ("modifier with no key",
                        spec.format_spec_display ("<>"), "Super");
         });
+
+        // The modifier names are what each window manager really sends for the
+        // same press; i3's "ctrl" once left every Ctrl step waiting forever.
+        Test.add_func ("/key-spec/matches-event/modifier-names", () => {
+            var spec = new KeySpec ();
+            check_bool ("i3",   spec.matches_event ("Control+Mod1+Right", "Right", {"ctrl", "Mod1"}), true);
+            check_bool ("sway", spec.matches_event ("Control+Mod1+Right", "Right", {"Control", "Mod1"}), true);
+            check_bool ("case of a key name", spec.matches_event ("Mod4+Return", "return", {"Mod4"}), true);
+        });
+
+        Test.add_func ("/key-spec/matches-event/other-presses", () => {
+            var spec = new KeySpec ();
+            check_bool ("other key", spec.matches_event ("Control+Mod1+Right", "Left", {"ctrl", "Mod1"}), false);
+            check_bool ("missing modifier", spec.matches_event ("Control+Mod1+Right", "Right", {"ctrl"}), false);
+            check_bool ("extra modifier", spec.matches_event ("Mod1+Tab", "Tab", {"Mod1", "shift"}), false);
+            check_bool ("other modifier", spec.matches_event ("Control+t", "t", {"Mod1"}), false);
+        });
     }
 }

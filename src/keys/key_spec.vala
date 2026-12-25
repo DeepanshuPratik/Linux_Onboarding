@@ -169,6 +169,36 @@ namespace linux_onboarding {
     }
 
     /**
+     * Whether a window manager's binding event is the press a spec such as
+     * "Control+Mod1+Right" describes. Every modifier has to be held and no
+     * other may be.
+     *
+     * Names are compared loosely because the two window managers disagree with
+     * each other and with their own config syntax: for the same `Control`
+     * binding sway reports "Control" and i3 reports "ctrl".
+     */
+    public bool matches_event (string expected, string symbol, string[] held) {
+        var parts = expected.split ("+");
+        int count = parts.length - 1;
+        if (symbol.down () != parts[count].down ()) return false;
+        if (held.length != count) return false;
+
+        for (int i = 0; i < count; i++) {
+            bool found = false;
+            foreach (var modifier in held) {
+                if (modifier_id (modifier) == modifier_id (parts[i])) { found = true; break; }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    private string modifier_id (string name) {
+        var id = name.down ();
+        return id == "ctrl" ? "control" : id;
+    }
+
+    /**
      * Removes `Shift+` from the modifier list when the key is a symbol that
      * only exists because Shift was held.
      *

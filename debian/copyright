@@ -1,0 +1,15 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: linux-onboarding
+Source: https://github.com/DeepanshuPratik/Regolith_Onboarding
+
+Files: *
+Copyright: 2023 Deepanshu Pratik <deepanshu.pratik@gmail.com>
+License: Apache-2.0
+
+Files: debian/*
+Copyright: 2026 Deepanshu Pratik <deepanshu.pratik@gmail.com>
+License: Apache-2.0
+
+License: Apache-2.0
+ On Debian systems, the complete text of the Apache License, Version 2.0
+ can be found in "/usr/share/common-licenses/Apache-2.0".
