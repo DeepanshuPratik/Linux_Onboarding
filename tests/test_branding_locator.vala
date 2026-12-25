@@ -98,7 +98,33 @@ namespace linux_onboarding.Tests {
         check_str ("no name", locator.name, null);
     }
 
+    /** A -Ddev=true build loads the example for the desktop it runs on. */
+    private void test_branding_locator_example_for_desktop () {
+        var dir = branding_locator_tmpdir ();
+        foreach (var name in new string[] {"gnome", "regolith"}) {
+            var example = Path.build_filename (dir, name);
+            DirUtils.create_with_parents (example, 0755);
+            try {
+                FileUtils.set_contents (Path.build_filename (example, "branding.conf"), "");
+            } catch (Error e) {
+                Test.message ("cannot write branding.conf: %s", e.message);
+                Test.fail ();
+            }
+        }
+
+        string[,] cases = {
+            {"ubuntu:GNOME", "gnome"},
+            {"Regolith:GNOME-Flashback:GNOME", "regolith"},
+            {"XFCE", "regolith"}
+        };
+        for (int i = 0; i < cases.length[0]; i++) {
+            var picked = BrandingLocator.example_for (dir, Desktop.build_candidates (cases[i, 0]));
+            check_str (cases[i, 0], Path.get_basename (picked), cases[i, 1]);
+        }
+    }
+
     public void register_branding_locator () {
+        Test.add_func ("/branding-locator/example-for-desktop", test_branding_locator_example_for_desktop);
         Test.add_func ("/branding-locator/env-override-wins", test_branding_locator_env_override_wins);
         Test.add_func ("/branding-locator/pointer-file-wins-over-build-default", test_branding_locator_pointer_file_wins_over_build_default);
         Test.add_func ("/branding-locator/blank-pointer-file-is-ignored", test_branding_locator_blank_pointer_file_is_ignored);

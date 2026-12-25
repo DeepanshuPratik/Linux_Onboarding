@@ -2,8 +2,8 @@
 
 This directory holds **five** ready-to-fork example brandings. Branding is a
 separate package from `linux-onboarding` itself (see `docs/DISTRO-GUIDE.md`),
-and these are reference material only — not wired into this repository's
-build. Copy one to start your own: edit `branding.conf` and `theme.css`, swap
+and these are reference material only: a normal build never loads them, and only
+a development build (`-Ddev=true`) does. Copy one to start your own: edit `branding.conf` and `theme.css`, swap
 the logo and slides, then either package the result or point
 `LINUX_ONBOARDING_BRANDING_DIR` at it for local testing.
 

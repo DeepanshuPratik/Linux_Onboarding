@@ -2,3 +2,8 @@ option('Branding_dir',
        type: 'string',
        value: '',
        description: 'Optional. Bakes in a default branding directory for local testing (e.g. example/branding/gnome), read the same way -Dprefix installs are: at runtime, from disk. A packaged build normally leaves this empty and gets its branding from a separate branding package instead — see docs/DISTRO-GUIDE.md.')
+
+option('dev',
+       type: 'boolean',
+       value: false,
+       description: 'Development build: load the example branding (and its workflows) for the running desktop from this source tree. Leave off for anything you install or package.')

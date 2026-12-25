@@ -68,8 +68,20 @@ meson test -C build     # optional, but does not take long
 
 This builds brand-agnostic: branding is a separate package now, read from disk
 at runtime rather than compiled in (see
-[docs/DISTRO-GUIDE.md](docs/DISTRO-GUIDE.md)). To see it running against one
-of the reference brandings while developing, no packaging or rebuild needed:
+[docs/DISTRO-GUIDE.md](docs/DISTRO-GUIDE.md)). The example brandings and their
+workflows are not part of this build.
+
+While developing, use a dev build instead. It loads the example that suits the
+desktop you are on, straight from `example/branding/`:
+
+```bash
+meson setup build-dev -Ddev=true
+meson compile -C build-dev
+./build-dev/linux-onboarding
+```
+
+Do not install or package a dev build: it reads from this source tree. To see a
+particular branding, in either build:
 
 ```bash
 LINUX_ONBOARDING_BRANDING_DIR="$(pwd)/example/branding/regolith" ./build/linux-onboarding

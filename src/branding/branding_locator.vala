@@ -25,7 +25,7 @@ namespace linux_onboarding {
      * branding-aware class (Branding, SlideScheme, WorkflowLocator) reads
      * through rather than touching those two constants directly.
      *
-     * Three ways to end up with an active branding, tried in order:
+     * Three ways for a normal build to end up with an active branding, tried in order:
      *
      *   1. $LINUX_ONBOARDING_BRANDING_DIR — a runtime dev/test override, no
      *      rebuild needed: point it straight at an example/branding/<name>/.
@@ -38,7 +38,11 @@ namespace linux_onboarding {
      *      against one example/branding/<name>/ while developing, with
      *      neither an env var nor a /etc file.
      *
-     * None of the three present is not an error: Branding and WorkflowLocator
+     * A -Ddev=true build puts one more between 1 and 2: the example that suits
+     * the running desktop. Ahead of the pointer file, because a developer's
+     * machine may well have a real branding installed.
+     *
+     * None of these present is not an error: Branding and WorkflowLocator
      * both already degrade to "nothing configured" gracefully — the same
      * shrug a distro forgetting a logo.png gets today.
      */
@@ -54,7 +58,10 @@ namespace linux_onboarding {
 
         public static BrandingLocator get_default () {
             if (instance == null) {
-                instance = resolve (Environment.get_variable ("LINUX_ONBOARDING_BRANDING_DIR"),
+                var chosen = Environment.get_variable ("LINUX_ONBOARDING_BRANDING_DIR");
+                if ((chosen == null || chosen.strip () == "") && DEV_EXAMPLES_DIR != "")
+                    chosen = example_for (DEV_EXAMPLES_DIR, Desktop.get_default ().candidates);
+                instance = resolve (chosen,
                                      BRANDING_POINTER_FILE, BRANDING_ROOT_BASE, BUILD_BRANDING_DIR);
             }
             return instance;
@@ -93,6 +100,18 @@ namespace linux_onboarding {
             }
 
             return locator;   // nothing configured
+        }
+
+        /**
+         * The example branding for the first desktop id that has one, or the
+         * reference one when none does, so a dev build always has something.
+         */
+        internal static string example_for (string examples_dir, string[] desktop_ids) {
+            foreach (var id in desktop_ids) {
+                var dir = Path.build_filename (examples_dir, id);
+                if (FileUtils.test (Path.build_filename (dir, "branding.conf"), FileTest.EXISTS)) return dir;
+            }
+            return Path.build_filename (examples_dir, "regolith");
         }
 
         /** The pointer file's one line, trimmed, or null if absent/blank. */

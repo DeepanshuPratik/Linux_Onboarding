@@ -65,6 +65,10 @@ meson compile -C build
 ./build/linux-onboarding
 ```
 
+To work on the app with the bundled examples, configure with `-Ddev=true`: it
+loads the one that suits the running desktop. Never package a build configured
+that way.
+
 `-DBranding_dir` is a convenience only — it has no default, and a real
 packaged build normally leaves it unset entirely.
 

@@ -76,10 +76,24 @@ if build_branding_dir != ''
   message('Branding_dir (compile-time default): ' + build_branding_dir)
 endif
 
+# A switch of its own rather than following buildtype: meson's default is
+# debug, so a plain setup-and-install would ship the examples.
+dev_examples_dir = ''
+if get_option('dev')
+  if build_branding_dir != ''
+    error('-Ddev=true picks an example branding itself; do not also pass -DBranding_dir.')
+  endif
+  dev_examples_dir = meson.project_source_root() / 'example/branding'
+  message('Development build: loading examples from ' + dev_examples_dir)
+endif
+
 branding_build_default_vala = configure_file(
   input: 'src/branding/branding_build_default.vala.in',
   output: 'branding_build_default.vala',
-  configuration: {'BUILD_BRANDING_DIR': build_branding_dir},
+  configuration: {
+    'BUILD_BRANDING_DIR': build_branding_dir,
+    'DEV_EXAMPLES_DIR': dev_examples_dir,
+  },
 )
 project_sources += branding_build_default_vala
 

@@ -6,4 +6,8 @@ namespace linux_onboarding {
     // omitted, which is the normal case for a packaged build: see
     // BrandingLocator for the full resolution order.
     public const string BUILD_BRANDING_DIR = "@BUILD_BRANDING_DIR@";
+
+    // This source tree's example/branding/ in a -Ddev=true build, and empty in
+    // every other, which is what keeps the examples out of production.
+    public const string DEV_EXAMPLES_DIR = "@DEV_EXAMPLES_DIR@";
 }
