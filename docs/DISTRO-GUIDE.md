@@ -344,7 +344,7 @@ LastSeenBrandingVersion=1.1
 Per desktop, not per machine, because a user who moves from Regolith to GNOME
 has not seen your deck on GNOME — and what it introduces, the catalogue and the
 practice loop, is different there. The group name is the normalised desktop id,
-the same one that keys `workflows/` (see "Keyed by desktop environment"), so
+the same one workflow folders are matched by (see "Where they are found"), so
 `Regolith-Wayland` and `Regolith-X11` share one record.
 
 A file written by a version before this carried a single `[State]` group with no
@@ -462,18 +462,30 @@ All four layers are read and the results combined, so a user-installed workflow
 appears next to your branding's own ones:
 
 ```
-<branding root>/workflows/                             your branding package
-$XDG_DATA_DIRS/linux-onboarding/<branding name>/        distro packages
-$XDG_CONFIG_DIRS/linux-onboarding/<branding name>/      sysadmin (/etc/xdg)
-$XDG_CONFIG_HOME/linux-onboarding/<branding name>/       the user (~/.config), and marketplace installs
+<branding root>/workflows/                      your branding package
+$XDG_DATA_DIRS/linux-onboarding/<id>/           distro packages
+$XDG_CONFIG_DIRS/linux-onboarding/<id>/         sysadmin (/etc/xdg)
+$XDG_CONFIG_HOME/linux-onboarding/<id>/         the user (~/.config), and marketplace installs
 ```
 
-`<branding name>` is whatever `BrandingLocator` resolves — the same name your
-`/etc/linux-onboarding/branding` pointer names. Every layer is keyed by it,
-which is what replaced desktop-environment keying: branding used to be
-compiled in one-per-build, so only the bundled layer skipped a desktop id;
-now that it is a separate package too, there is exactly one active name for
-every layer to share, so there is nothing left to disambiguate by desktop.
+In the last three, two folders are read when they exist: the one named after the
+active branding, and the one that best matches **the desktop that is running**.
+That second one is why an Ubuntu branding picks up the marketplace's `gnome`
+workflows without you configuring anything, and why a machine with both GNOME
+and sway installed teaches each session its own shortcuts.
+
+The desktop comes from `XDG_CURRENT_DESKTOP`, tried name by name:
+
+| Session | `XDG_CURRENT_DESKTOP` | Folders tried, first match wins |
+|---|---|---|
+| Ubuntu | `ubuntu:GNOME` | `ubuntu`, `gnome` |
+| Regolith on i3 | `Regolith:GNOME-Flashback:GNOME` | `regolith`, `i3` |
+| Regolith on sway | `Regolith-Wayland:GNOME:sway` | `regolith`, `sway` |
+
+Regolith announces GNOME too, but GNOME's shortcuts do nothing under a tiling
+window manager. When the app recognises i3 or sway, it skips the GNOME names and
+tries the window manager's own. A `default` folder is read only when nothing
+else matched.
 
 ### Your branding's own workflows are flat
 
@@ -487,7 +499,7 @@ workflows/02-navigation.json
 ### The other three layers
 
 Distro packages, sysadmin config and the user's own directory each hold one
-subdirectory, named for the active branding:
+subdirectory per desktop or branding:
 
 ```
 linux-onboarding/gnome/*.json
@@ -804,7 +816,7 @@ your-marketplace-repo/
 └── index.json          ← what the site and the install script read
 ```
 
-The flat `<branding-name>/*.json` layout still works and is what older
+The flat `<desktop>/*.json` layout still works and is what older
 installs have; discovery reads both.
 
 Your `branding.conf` names two different things, for two different audiences:
@@ -828,7 +840,7 @@ marketplace's own page hands the user as a copy-able command:
 
 ```bash
 linux-onboarding-install gnome navigation    # one workflow
-linux-onboarding-install gnome --all         # everything for that branding
+linux-onboarding-install gnome --all         # everything for that desktop
 linux-onboarding-install gnome --list        # what is available
 ```
 
@@ -842,13 +854,13 @@ landed, the script takes it back out again.
 Nothing stops a user doing it themselves, and this is what the script automates:
 
 ```bash
-mkdir -p ~/.config/linux-onboarding/<branding-name>
+mkdir -p ~/.config/linux-onboarding/<desktop>
 git clone <marketplace-url> /tmp/onboarding-marketplace
-cp -r /tmp/onboarding-marketplace/workflows/<branding-name>/* \
-    ~/.config/linux-onboarding/<branding-name>/
+cp -r /tmp/onboarding-marketplace/workflows/<desktop>/* \
+    ~/.config/linux-onboarding/<desktop>/
 ```
 
-Where `<branding-name>` is the active branding — see "Where they are found"
+Where `<desktop>` is a folder this session reads — see "Where they are found"
 above. A file in that location shows up in the catalogue next to the
 branding's own workflows on the next launch, because workflow discovery reads
 `$XDG_CONFIG_HOME/...` at runtime.

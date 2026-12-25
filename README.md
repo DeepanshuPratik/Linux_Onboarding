@@ -137,7 +137,7 @@ the way any add-on package depends on what it extends.
 
 **→ [docs/DISTRO-GUIDE.md](docs/DISTRO-GUIDE.md)** covers the directory layout,
 `branding.conf`, the theming contract, the workflow JSON schema, how workflows
-are keyed by branding, and how to lay out a marketplace repository.
+are matched to the desktop, and how to lay out a marketplace repository.
 
 ## Which desktops are supported
 
