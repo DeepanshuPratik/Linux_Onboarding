@@ -105,6 +105,10 @@ namespace linux_onboarding {
            // Images resolve against wherever the workflow came from, so a
            // user-installed workflow can ship its own artwork.
            var thumbnail = item.load_thumbnail(item.image, TILE_WIDTH, TILE_HEIGHT);
+           // Reserve the whole box whatever came back. The image is optional,
+           // and without one this is an empty widget of no size: the tile shrank
+           // to its caption, and a column of them to an ellipsis.
+           thumbnail.set_size_request(TILE_WIDTH, TILE_HEIGHT);
 
            var button = new Button();
            button.get_style_context().add_class("workflow-button");
