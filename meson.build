@@ -1,4 +1,4 @@
-project('linux-onboarding', 'vala', version: '1.12.1')
+project('linux-onboarding', 'vala', version: '1.13.0')
 
 # 2. Import Modules
 gnome = import('gnome')

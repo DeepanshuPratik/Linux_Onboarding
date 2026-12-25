@@ -18,14 +18,15 @@ Build-Depends: debhelper-compat (= 13),
                libwebkit2gtk-4.1-dev,
                libgtk-layer-shell-dev,
                libgee-0.8-dev,
-               libjson-glib-dev
+               libjson-glib-dev,
+               jq <!nocheck>
 Standards-Version: 4.6.2
-Homepage: https://github.com/DeepanshuPratik/Regolith_Onboarding
+Homepage: https://github.com/DeepanshuPratik/Linux_Onboarding
 Rules-Requires-Root: no
 
 Package: linux-onboarding
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${shlibs:Depends}, ${misc:Depends}, curl, jq
 Recommends: ydotool, xdotool
 Description: First-run onboarding tool for Linux desktops
  A first-run onboarding tool for Linux distributions: a welcome page, a
