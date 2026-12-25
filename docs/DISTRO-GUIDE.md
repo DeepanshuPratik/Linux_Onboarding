@@ -492,6 +492,10 @@ window manager. When the app recognises i3 or sway, it skips the GNOME names and
 tries the window manager's own. A `default` folder is read only when nothing
 else matched.
 
+When two of these places hold a workflow with the same `name`, the one lower in
+the list above is shown, in the other's position. So a user who installs a newer
+copy of a workflow you bundle sees the newer one, not both.
+
 ### Your branding's own workflows are flat
 
 `workflows/` under your branding directory holds your `.json` files directly:

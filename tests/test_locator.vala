@@ -154,6 +154,35 @@ namespace linux_onboarding.Tests {
         }
     }
 
+    /** An installed copy of a bundled workflow updates it in place. */
+    private void test_locator_same_name_replaces_lower_layer () {
+        var bundled = locator_tmpdir ();
+        write_workflow (bundled, "01.json", "Getting Around", null);
+        write_workflow (bundled, "02.json", "Windows", null);
+        var user = locator_tmpdir ();
+        write_workflow (Path.build_filename (user, "getting-around"), "getting-around.json", "Getting Around", null);
+        write_workflow (Path.build_filename (user, "extra"), "extra.json", "Extra", null);
+
+        var all = load_from (bundled);
+        WorkflowLocator.overlay (all, load_from (user));
+
+        string[] names = {};
+        foreach (var w in all) names += w.name;
+        check_str ("order kept, nothing twice", string.joinv (", ", names), "Getting Around, Windows, Extra");
+        check_str ("the installed copy won", all[0].base_dir, Path.build_filename (user, "getting-around"));
+    }
+
+    /** Two the user installed side by side are both theirs to keep. */
+    private void test_locator_same_name_within_a_layer_is_kept () {
+        var user = locator_tmpdir ();
+        write_workflow (Path.build_filename (user, "a"), "a.json", "Windows", null);
+        write_workflow (Path.build_filename (user, "b"), "b.json", "Windows", null);
+
+        var all = new Gee.ArrayList<Workflow> ();
+        WorkflowLocator.overlay (all, load_from (user));
+        check_int ("both", all.size, 2);
+    }
+
     /** Which folders a session reads, given the folders that exist under a layer. */
     private void check_layer (string what, string[] existing, string? branding,
                               string xdg_current_desktop, string wm, string expected) {
@@ -195,6 +224,8 @@ namespace linux_onboarding.Tests {
     }
 
     public void register_locator () {
+        Test.add_func ("/locator/same-name-replaces-lower-layer", test_locator_same_name_replaces_lower_layer);
+        Test.add_func ("/locator/same-name-within-a-layer-is-kept", test_locator_same_name_within_a_layer_is_kept);
         Test.add_func ("/locator/desktop-gnome", test_locator_desktop_gnome);
         Test.add_func ("/locator/desktop-tiling-wm-skips-gnome", test_locator_desktop_tiling_wm_skips_gnome);
         Test.add_func ("/locator/desktop-default-is-last-resort", test_locator_desktop_default_is_last_resort);

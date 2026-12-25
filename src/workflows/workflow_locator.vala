@@ -21,7 +21,8 @@ namespace linux_onboarding {
      * Finds the workflows for the active branding and the running desktop.
      *
      * Four layers are consulted, lowest priority first, and the results are
-     * unioned so a user-installed workflow appears next to the built-in ones:
+     * unioned so a user-installed workflow appears next to the built-in ones.
+     * One with the same name as a lower layer's replaces it — see overlay():
      *
      *     BrandingLocator root/workflows/            the branding's own, flat
      *     $XDG_DATA_DIRS/linux-onboarding/<id>/      distro packages
@@ -66,7 +67,31 @@ namespace linux_onboarding {
         }
 
         private void load_layer (Gee.ArrayList<Workflow> into, string root) {
-            foreach (var dir in layer_dirs (root, branding.name, desktop_ids)) load_dir (into, dir);
+            var layer = new Gee.ArrayList<Workflow> ();
+            foreach (var dir in layer_dirs (root, branding.name, desktop_ids)) load_dir (layer, dir);
+            overlay (into, layer);
+        }
+
+        /**
+         * Adds a layer over the ones below it. A workflow with the same name as
+         * one already there takes its place in the list, so installing a newer
+         * copy of a bundled workflow updates it rather than showing it twice.
+         *
+         * Only between layers. Two in the same layer were both put there by the
+         * same person, and dropping either would be hiding what they installed.
+         */
+        internal static void overlay (Gee.ArrayList<Workflow> into, Gee.ArrayList<Workflow> layer) {
+            int below = into.size;
+            foreach (var workflow in layer) {
+                bool replaced = false;
+                for (int i = 0; i < below && !replaced; i++) {
+                    if (into[i].name != workflow.name) continue;
+                    message ("'%s' from %s replaces %s", workflow.name, workflow.source, into[i].source);
+                    into[i] = workflow;
+                    replaced = true;
+                }
+                if (!replaced) into.add (workflow);
+            }
         }
 
         /**
