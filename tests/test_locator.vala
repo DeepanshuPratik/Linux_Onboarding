@@ -154,7 +154,50 @@ namespace linux_onboarding.Tests {
         }
     }
 
+    /** Which folders a session reads, given the folders that exist under a layer. */
+    private void check_layer (string what, string[] existing, string? branding,
+                              string xdg_current_desktop, string wm, string expected) {
+        var root = locator_tmpdir ();
+        foreach (var id in existing)
+            DirUtils.create_with_parents (Path.build_filename (root, id), 0755);
+
+        var ids = Desktop.workflow_ids (Desktop.build_candidates (xdg_current_desktop), wm);
+        string[] names = {};
+        foreach (var dir in WorkflowLocator.layer_dirs (root, branding, ids))
+            names += Path.get_basename (dir);
+        check_str (what, string.joinv (" ", names), expected);
+    }
+
+    private const string REGOLITH_I3 = "Regolith:GNOME-Flashback:GNOME";
+
+    private void test_locator_desktop_gnome () {
+        check_layer ("Ubuntu falls through to gnome", {"gnome", "sway"}, "ubuntu", "ubuntu:GNOME", "", "gnome");
+        check_layer ("the branding's folder does not hide gnome",
+                     {"ubuntu", "gnome"}, "ubuntu", "ubuntu:GNOME", "", "ubuntu gnome");
+        check_layer ("plain GNOME reads gnome once", {"gnome", "default"}, "gnome", "GNOME", "", "gnome");
+        check_layer ("no branding still gets the desktop's", {"gnome"}, null, "GNOME", "", "gnome");
+    }
+
+    /** GNOME is announced in all of these, and its shortcuts do nothing in any. */
+    private void test_locator_desktop_tiling_wm_skips_gnome () {
+        check_layer ("Regolith on i3", {"gnome"}, "regolith", REGOLITH_I3, "i3", "");
+        check_layer ("Regolith on i3 reads i3", {"gnome", "i3"}, "regolith", REGOLITH_I3, "i3", "i3");
+        check_layer ("another branding on Regolith",
+                     {"gnome", "i3", "regolith"}, "acme", REGOLITH_I3, "i3", "regolith");
+        check_layer ("Regolith on sway", {"gnome", "sway"}, "regolith-wayland",
+                     "Regolith-Wayland:GNOME:sway", "sway", "sway");
+        check_layer ("plain sway", {"gnome", "sway"}, "acme", "sway", "sway", "sway");
+    }
+
+    private void test_locator_desktop_default_is_last_resort () {
+        check_layer ("used when nothing matches", {"default", "gnome"}, "acme", "XFCE", "", "default");
+        check_layer ("not added to a match", {"default", "acme"}, "acme", "XFCE", "", "acme");
+    }
+
     public void register_locator () {
+        Test.add_func ("/locator/desktop-gnome", test_locator_desktop_gnome);
+        Test.add_func ("/locator/desktop-tiling-wm-skips-gnome", test_locator_desktop_tiling_wm_skips_gnome);
+        Test.add_func ("/locator/desktop-default-is-last-resort", test_locator_desktop_default_is_last_resort);
         Test.add_func ("/locator/flat", test_locator_finds_flat_workflows);
         Test.add_func ("/locator/own-folder", test_locator_finds_workflow_in_its_own_folder);
         Test.add_func ("/locator/images-beside-json", test_locator_images_resolve_beside_their_own_json);

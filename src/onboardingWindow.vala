@@ -107,7 +107,7 @@ namespace linux_onboarding {
             carousel_indicator.set_carousel(carousel);
             container.add(carousel_indicator);
 
-            workflows = new WorkflowLocator ().load ();
+            workflows = new WorkflowLocator (PlatformRegistry.probe ().window_manager ()).load ();
 
             var worflowsListPage = new WorkFlows(workflows, (workflow)=>{
               create_practice_page(workflow);

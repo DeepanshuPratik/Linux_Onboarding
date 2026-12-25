@@ -66,7 +66,7 @@ namespace linux_onboarding {
          * As get_default(), against explicit values rather than the real
          * environment and filesystem. internal so a test can drive every
          * branch of the resolution order against fixtures, the same reason
-         * Desktop.build_candidates and WorkflowLocator.first_existing_candidate
+         * Desktop.build_candidates and WorkflowLocator.layer_dirs
          * are internal statics rather than only reachable through get_default().
          */
         internal static BrandingLocator resolve (string? env_override, string pointer_file,

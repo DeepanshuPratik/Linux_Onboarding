@@ -18,52 +18,87 @@ using Gee;
 namespace linux_onboarding {
 
     /**
-     * Finds the workflows that belong to the active branding.
+     * Finds the workflows for the active branding and the running desktop.
      *
      * Four layers are consulted, lowest priority first, and the results are
      * unioned so a user-installed workflow appears next to the built-in ones:
      *
-     *     BrandingLocator root/workflows/                 the branding's own
-     *     $XDG_DATA_DIRS/linux-onboarding/<name>/          distro packages
-     *     $XDG_CONFIG_DIRS/linux-onboarding/<name>/        sysadmin (/etc/xdg)
-     *     $XDG_CONFIG_HOME/linux-onboarding/<name>/        the user, and marketplace installs
+     *     BrandingLocator root/workflows/            the branding's own, flat
+     *     $XDG_DATA_DIRS/linux-onboarding/<id>/      distro packages
+     *     $XDG_CONFIG_DIRS/linux-onboarding/<id>/    sysadmin (/etc/xdg)
+     *     $XDG_CONFIG_HOME/linux-onboarding/<id>/    the user, and marketplace installs
      *
-     * All four are keyed by the active branding's name, not by desktop
-     * environment. Branding used to be compiled in one-per-build, which is why
-     * only the bundled layer used to skip a desktop id; now that it is a
-     * separate package too, every layer names the same one thing: whichever
-     * branding BrandingLocator resolves, if any. There is no fallthrough list
-     * to walk — a name is either the one active branding or it is not — which
-     * is what let the old desktop-candidate walk disappear entirely.
-     *
-     * No active branding (BrandingLocator finds none configured) means every
-     * layer finds nothing, the same graceful empty catalogue a distro shipping
-     * no workflows at all already produces.
+     * In the last three, <id> is the active branding's name and also the
+     * best-matching desktop id. The desktop is what lets one set of GNOME
+     * workflows serve every distro that ships GNOME, and gives each session its
+     * own set on a machine with more than one. See layer_dirs().
      */
     public class WorkflowLocator : GLib.Object {
 
         private const string WORKFLOWS = "workflows";
 
         private BrandingLocator branding = BrandingLocator.get_default ();
+        private string[] desktop_ids;
+
+        /**
+         * `wm_id` is SessionProbe.window_manager(). Passed in rather than asked
+         * for, so that finding files does not depend on the platform registry.
+         */
+        public WorkflowLocator (string wm_id = "") {
+            desktop_ids = Desktop.workflow_ids (Desktop.get_default ().candidates, wm_id);
+        }
 
         public Gee.ArrayList<Workflow> load () {
             var all = new Gee.ArrayList<Workflow> ();
-            var name = branding.name;
 
             if (branding.root_dir != null)
                 load_dir_if_exists (all, Path.build_filename (branding.root_dir, WORKFLOWS));
 
-            if (name != null) {
-                foreach (var dir in Environment.get_system_data_dirs ())
-                    load_dir_if_exists (all, Path.build_filename (dir, DATA_SUBDIR, name));
-                foreach (var dir in Environment.get_system_config_dirs ())
-                    load_dir_if_exists (all, Path.build_filename (dir, DATA_SUBDIR, name));
-                load_dir_if_exists (all, Path.build_filename (
-                    Environment.get_user_config_dir (), DATA_SUBDIR, name));
+            foreach (var dir in Environment.get_system_data_dirs ())
+                load_layer (all, Path.build_filename (dir, DATA_SUBDIR));
+            foreach (var dir in Environment.get_system_config_dirs ())
+                load_layer (all, Path.build_filename (dir, DATA_SUBDIR));
+            load_layer (all, Path.build_filename (Environment.get_user_config_dir (), DATA_SUBDIR));
+
+            message ("loaded %d workflow(s) for branding '%s', desktop [%s]", all.size,
+                     branding.name ?? "none", string.joinv (", ", desktop_ids));
+            return all;
+        }
+
+        private void load_layer (Gee.ArrayList<Workflow> into, string root) {
+            foreach (var dir in layer_dirs (root, branding.name, desktop_ids)) load_dir (into, dir);
+        }
+
+        /**
+         * The directories to read under one layer's root: the branding's, then
+         * the first desktop id that has one.
+         *
+         * The branding's own name is skipped in that walk rather than ending it.
+         * Otherwise an "ubuntu" branding with a single file in ubuntu/ would
+         * hide everything in gnome/. "default" is a last resort, read only when
+         * nothing else matched.
+         *
+         * Static, so a test can drive it with a fixture directory and any
+         * session it likes.
+         */
+        internal static string[] layer_dirs (string root, string? branding_name, string[] ids) {
+            string[] result = {};
+
+            if (branding_name != null) {
+                var own = Path.build_filename (root, branding_name);
+                if (FileUtils.test (own, FileTest.IS_DIR)) result += own;
             }
 
-            message ("loaded %d workflow(s) for branding '%s'", all.size, name ?? "none");
-            return all;
+            foreach (var id in ids) {
+                if (id == branding_name) continue;
+                if (id == Desktop.FALLBACK_ID && result.length > 0) continue;
+                var dir = Path.build_filename (root, id);
+                if (FileUtils.test (dir, FileTest.IS_DIR)) {
+                    result += dir;
+                    break;
+                }
+            }
+            return result;
         }
 
         /** Directory a marketplace install should be copied into; shown in the UI. */

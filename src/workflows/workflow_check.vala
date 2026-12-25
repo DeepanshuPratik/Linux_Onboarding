@@ -50,7 +50,7 @@ namespace linux_onboarding {
                            Palette.accent_hex (),
                            Palette.prefer_dark () ? "dark" : "light");
 
-            var workflows = new WorkflowLocator ().load ();
+            var workflows = new WorkflowLocator (PlatformRegistry.probe ().window_manager ()).load ();
             if (workflows.size == 0) {
                 stdout.printf ("No workflows found for this desktop.\n");
                 return 1;
