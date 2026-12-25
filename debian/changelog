@@ -6,7 +6,8 @@ linux-onboarding (1.13.0-1) noble; urgency=medium
   * Recognise Ctrl in practice steps on i3, and Up, Down and F4 on GNOME.
   * Let Escape close the app on X11, and add a close button.
   * linux-onboarding-install: take the marketplace from the active branding,
-    and refuse workflow ids that would leave the config folder.
+    or a default when none is active, and refuse workflow ids that would
+    leave the config folder.
   * Depend on curl and jq, which linux-onboarding-install needs.
 
  -- Deepanshu Pratik <deepanshu.pratik@gmail.com>  Fri, 25 Dec 2026 19:55:21 +0530
