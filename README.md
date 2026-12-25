@@ -29,7 +29,7 @@ runtime.
 
 ```bash
 sudo apt install meson ninja-build valac python3 \
-  libglib2.0-dev libjson-glib-1.0-dev libgdk-pixbuf-2.0-dev \
+  libglib2.0-dev libjson-glib-dev libgdk-pixbuf-2.0-dev \
   libgtk-3-dev libhandy-1-dev libgee-0.8-dev libgtk-layer-shell-dev \
   libx11-dev libwebkit2gtk-4.1-dev
 ```
@@ -38,8 +38,7 @@ sudo apt install meson ninja-build valac python3 \
 `sudo add-apt-repository universe` if the package is not found. There is no
 `4.0` package on Ubuntu 24.04 and later; it must be **`4.1`**.
 
-On Debian, the same packages apply (`libjson-glib-1.0-dev` is `libjson-glib-dev`
-on older releases).
+On Debian, the same packages apply.
 
 **Fedora / RHEL-family:**
 

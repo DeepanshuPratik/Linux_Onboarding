@@ -1,3 +1,17 @@
+linux-onboarding (1.13.0-1) noble; urgency=medium
+
+  * Match extra workflows to the running desktop, so one set of GNOME
+    workflows serves every distribution that ships GNOME.
+  * Show an installed workflow in place of a bundled one of the same name.
+  * Recognise Ctrl in practice steps on i3, and Up, Down and F4 on GNOME.
+  * Let Escape close the app on X11, and add a close button.
+  * linux-onboarding-install: take the marketplace from the active branding,
+    or a default when none is active, and refuse workflow ids that would
+    leave the config folder.
+  * Depend on curl and jq, which linux-onboarding-install needs.
+
+ -- Deepanshu Pratik <deepanshu.pratik@gmail.com>  Fri, 25 Dec 2026 19:55:21 +0530
+
 linux-onboarding (1.12.1-1) noble; urgency=medium
 
   * Initial Debian packaging.

@@ -841,6 +841,10 @@ is where `linux-onboarding-install` looks — read at *runtime* from your active
 branding's own `branding.conf`, so you do not patch the script and it always
 matches whichever branding is actually installed.
 
+Leave `Repo` out and the script refuses to install without an explicit
+`--repo`. Only a machine with no active branding at all falls back to
+`DeepanshuPratik/onboarding-marketplace`.
+
 ### Installing a marketplace workflow
 
 The app still fetches nothing itself. What ships beside it is

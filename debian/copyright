@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: linux-onboarding
-Source: https://github.com/DeepanshuPratik/Regolith_Onboarding
+Source: https://github.com/DeepanshuPratik/Linux_Onboarding
 
 Files: *
 Copyright: 2023 Deepanshu Pratik <deepanshu.pratik@gmail.com>

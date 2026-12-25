@@ -54,8 +54,15 @@ check() {
 run() { bash "$work/install" "$@" > "$work/out" 2>&1; }
 fails() { ! "$@"; }
 
-check "without an active branding it asks for --repo" fails run gnome --all
-check "and says why" grep -q 'no branding is active' "$work/out"
+check "without an active branding it installs" run gnome --all
+check "from the default marketplace" grep -q '/DeepanshuPratik/onboarding-marketplace/main/index.json' "$work/urls"
+rm -rf "$installed"
+
+mkdir "$work/share/plain"
+printf '[Branding]\nName=Plain\n' > "$work/share/plain/branding.conf"
+echo plain > "$work/pointer"
+check "a branding without a marketplace does not get the default" fails run gnome --all
+check "and says why" grep -q 'names no \[Marketplace\] Repo=' "$work/out"
 
 echo ubuntu > "$work/pointer"
 check "an ubuntu branding can install gnome workflows" run gnome --all

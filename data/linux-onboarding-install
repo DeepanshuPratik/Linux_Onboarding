@@ -26,6 +26,10 @@ set -euo pipefail
 BRANDING_ROOT_BASE="/usr/share/linux-onboarding/branding"
 BRANDING_POINTER_FILE="/etc/linux-onboarding/branding"
 
+# Used only when no branding is active, so the site's commands work on a plain
+# install. An active branding that names no marketplace has chosen to have none.
+DEFAULT_REPO="DeepanshuPratik/onboarding-marketplace"
+
 DEFAULT_BRANCH="main"
 SAFE_NAME_RE='^[a-z0-9][a-z0-9._-]*$'
 TIMEOUT=30
@@ -112,7 +116,8 @@ options:
   --list              show what is available and install nothing
   --force             replace a workflow that is already installed
   --repo OWNER/NAME   marketplace repository (default: read from the
-                      active branding's branding.conf)
+                      active branding's branding.conf, or
+                      DeepanshuPratik/onboarding-marketplace without one)
   --branch NAME       marketplace branch (default: $DEFAULT_BRANCH)
 EOF
 }
@@ -149,10 +154,12 @@ done
 safe "desktop name" "$desktop"
 
 if [[ -z "$repo" ]]; then
-  branding_dir=$(active_branding_dir) ||
-    die "no branding is active ($BRANDING_POINTER_FILE names none), and no --repo given"
-  repo=$(repo_from "$branding_dir") && [[ -n "$repo" ]] ||
-    die "$branding_dir/branding.conf names no [Marketplace] Repo=, and no --repo given"
+  if branding_dir=$(active_branding_dir); then
+    repo=$(repo_from "$branding_dir") && [[ -n "$repo" ]] ||
+      die "$branding_dir/branding.conf names no [Marketplace] Repo=, and no --repo given"
+  else
+    repo=$DEFAULT_REPO
+  fi
 fi
 
 index_json=$(load_index "$repo" "$branch")
