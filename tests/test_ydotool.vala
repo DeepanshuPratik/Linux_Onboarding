@@ -78,7 +78,30 @@ namespace linux_onboarding.Tests {
         }
     }
 
+    /** Installed is not enough: without the device or the daemon it aborts. */
+    private void test_ydotool_needs_device_or_daemon () {
+        string dir;
+        try {
+            dir = DirUtils.make_tmp ("lo-ydotool-XXXXXX");
+            FileUtils.set_contents (Path.build_filename (dir, "present"), "");
+        } catch (Error e) {
+            Test.message ("%s", e.message);
+            Test.fail ();
+            return;
+        }
+        var present = Path.build_filename (dir, "present");
+        var absent  = Path.build_filename (dir, "absent");
+
+        check_bool ("neither", KeySynthesizer.can_inject (absent, { absent }), false);
+        check_bool ("device",  KeySynthesizer.can_inject (present, {}), true);
+        check_bool ("daemon",  KeySynthesizer.can_inject (absent, { absent, present }), true);
+
+        FileUtils.unlink (present);
+        DirUtils.remove (dir);
+    }
+
     public void register_ydotool_legacy () {
+        Test.add_func ("/ydotool/needs-device-or-daemon", test_ydotool_needs_device_or_daemon);
         Test.add_func ("/ydotool/shipped-steps", test_ydotool_command_for_shipped_steps);
         Test.add_func ("/ydotool/shifted-symbol", test_ydotool_shifted_symbol);
         Test.add_func ("/ydotool/other-keys", test_ydotool_other_keys);

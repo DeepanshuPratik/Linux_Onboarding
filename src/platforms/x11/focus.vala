@@ -38,7 +38,23 @@ namespace linux_onboarding {
         public static void end_practice () {
             if (instance == null) return;
             instance.practising = false;
-            instance.take ();
+            // The practised shortcut may have been the one that locks the
+            // screen, and focus taken now is the password prompt's.
+            if (!session_locked ()) instance.take ();
+        }
+
+        private static bool session_locked () {
+            try {
+                var bus = Bus.get_sync (BusType.SYSTEM);
+                var reply = bus.call_sync (
+                    "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                    "org.freedesktop.DBus.Properties", "Get",
+                    new Variant ("(ss)", "org.freedesktop.login1.Session", "LockedHint"),
+                    new VariantType ("(v)"), DBusCallFlags.NONE, 500);
+                return reply.get_child_value (0).get_variant ().get_boolean ();
+            } catch (Error e) {
+                return false;   // no logind, so nothing to ask
+            }
         }
 
         private X11Focus (Gtk.Window window) {

@@ -78,7 +78,9 @@ namespace linux_onboarding {
         private int last_owed_index = -1;
 
         public CarouselSetup (Gtk.Application app) {
-            Object(application: app, type: Gtk.WindowType.POPUP);
+            Object(application: app, type: window_type_for_session ());
+            // Read only by a toplevel; without it GTK would draw a titlebar.
+            decorated = false;
             window_position = WindowPosition.CENTER;
 
             size_window ();
@@ -249,6 +251,23 @@ namespace linux_onboarding {
             // uninstalled, the binding mode shadows the user's keys until some
             // later run's cleanup_stale_state() notices it.
             this.destroy.connect (release_practice);
+        }
+
+        /**
+         * POPUP, except on Wayland without a layer shell, which is GNOME.
+         *
+         * On X11 POPUP means override-redirect: the window manager does not
+         * manage this window, so practised keys such as Alt+F4 act on the user's
+         * own. Mutter's Wayland side has no such thing. It is sent an ordinary
+         * xdg_toplevel either way, so POPUP buys nothing there, and it costs
+         * practice: GTK requests the shortcuts inhibitor for a TOPLEVEL only
+         * (gdk_wayland_seat_grab), so GNOME Shell kept every key it had bound
+         * and no step could complete.
+         */
+        private static Gtk.WindowType window_type_for_session () {
+            return PlatformRegistry.probe ().is_wayland () && !LayerShellSupport.available ()
+                ? Gtk.WindowType.TOPLEVEL
+                : Gtk.WindowType.POPUP;
         }
 
         /**

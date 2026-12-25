@@ -44,7 +44,36 @@ namespace linux_onboarding {
          * session gets.
          */
         public bool can_synthesize () {
+            if (!tool_installed ()) return false;
+            return tool () != "ydotool" || can_inject (UINPUT_DEVICE, ydotoold_sockets ());
+        }
+
+        private const string UINPUT_DEVICE = "/dev/uinput";
+
+        private bool tool_installed () {
             return GLib.Environment.find_program_in_path (tool ()) != null;
+        }
+
+        /**
+         * Whether ydotool has a way in: its daemon's socket, or the kernel
+         * device itself. Stock Ubuntu gives a user neither, and 0.1.8 answers
+         * that by aborting, which the desktop reports as a crash.
+         */
+        internal static bool can_inject (string uinput, string[] sockets) {
+            if (Posix.access (uinput, Posix.W_OK) == 0) return true;
+            foreach (var socket in sockets)
+                if (Posix.access (socket, Posix.W_OK) == 0) return true;
+            return false;
+        }
+
+        // Where the two ydotool generations look, 1.x first.
+        private static string[] ydotoold_sockets () {
+            string[] paths = {};
+            var named = GLib.Environment.get_variable ("YDOTOOL_SOCKET");
+            if (named != null) paths += named;
+            paths += GLib.Path.build_filename (GLib.Environment.get_user_runtime_dir (), ".ydotool_socket");
+            paths += "/tmp/.ydotool_socket";
+            return paths;
         }
 
         /**
@@ -63,9 +92,11 @@ namespace linux_onboarding {
             return Desktop.get_default ().is_wayland ? "ydotool" : "xdotool";
         }
 
-        /** Names the missing tool, for the log and the catalogue's notice. */
+        /** Names what is missing, for the log and the catalogue's notice. */
         public string missing_tool_reason () {
             if (can_synthesize ()) return "";
+            if (tool_installed ())
+                return "ydotool may not write to %s and ydotoold is not running, so shortcuts cannot be performed for you.".printf (UINPUT_DEVICE);
             return "%s is not installed, so shortcuts cannot be performed for you.".printf (tool ());
         }
 
