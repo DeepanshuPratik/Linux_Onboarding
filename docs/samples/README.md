@@ -1,6 +1,6 @@
 # Sample distro themes
 
-Two drop-in replacements for `data/branding/regolith/theme.css`, for checking
+Two drop-in replacements for `example/branding/regolith/theme.css`, for checking
 that the branding theme layer actually reaches what it claims to.
 
 | File | Look |
@@ -14,16 +14,15 @@ is answered from across the room rather than by comparing hex codes.
 ## Using one
 
 ```bash
-cp data/branding/regolith/theme.css /tmp/theme.css.orig     # keep the original
-cp docs/samples/theme-gnome-light.css data/branding/regolith/theme.css
-meson compile -C build
-./build/linux-onboarding
+cp example/branding/regolith/theme.css /tmp/theme.css.orig     # keep the original
+cp docs/samples/theme-gnome-light.css example/branding/regolith/theme.css
+LINUX_ONBOARDING_BRANDING_DIR="$(pwd)/example/branding/regolith" ./build/linux-onboarding
 ```
 
-The branding directory is compiled into the binary, so a rebuild is required —
-editing the file and relaunching changes nothing.
+Branding is read from disk at runtime (see `docs/DISTRO-GUIDE.md`), so no
+rebuild is needed — edit the file and relaunch.
 
-Put it back with `cp /tmp/theme.css.orig data/branding/regolith/theme.css`.
+Put it back with `cp /tmp/theme.css.orig example/branding/regolith/theme.css`.
 
 ## What a theme can and cannot reach
 
@@ -33,7 +32,7 @@ catalogue and the practice page.
 
 It does **not** cover the welcome page or the featured slides. Those are
 distro-authored HTML rendered by WebKit, styled by
-`data/branding/regolith/slides/assets/style.css`. So click *Get Started* to see
+`example/branding/regolith/slides/assets/style.css`. So click *Get Started* to see
 your theme — the first page you land on is the one page a theme cannot touch.
 
 Two companion knobs live outside this file, and both matter when the theme
@@ -56,12 +55,12 @@ silently on the next run:
 ./build/linux-onboarding --reset-state
 ```
 
-Only the *first* matching workflow directory is read, so on a Regolith session
-you see `workflows/regolith/` and nothing else. To look at another desktop's
-set, say so explicitly:
+The workflows shown are whichever branding's `workflows/` is active — see
+`LINUX_ONBOARDING_BRANDING_DIR` above. To look at another branding's set, say
+so explicitly:
 
 ```bash
-XDG_CURRENT_DESKTOP=GNOME ./build/linux-onboarding
+LINUX_ONBOARDING_BRANDING_DIR="$(pwd)/example/branding/gnome" ./build/linux-onboarding
 ```
 
 ## The styling contract

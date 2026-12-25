@@ -1,13 +1,13 @@
 /*
  * Sample distro theme: "GNOME Light" — Adwaita-flavoured, light, rounded.
  *
- * Drop-in replacement for data/branding/regolith/theme.css. This one is
+ * Drop-in replacement for example/branding/regolith/theme.css. This one is
  * *light*, which is the useful test: it proves the theme layer really is on
  * top, and it exposes the two things a theme cannot reach on its own — see
  * docs/samples/README.md before you conclude something is broken.
  *
  *     cp docs/samples/theme-gnome-light.css \
- *        data/branding/regolith/theme.css
+ *        example/branding/regolith/theme.css
  *     meson compile -C build
  *
  * Every class below is the app's styling contract. Loaded after the base
